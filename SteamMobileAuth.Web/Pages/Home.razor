@@ -1,0 +1,759 @@
+﻿@page "/"
+@using SteamAuth.Core
+@inject IJSRuntime JS
+@inject HttpClient Http
+@implements IDisposable
+
+<PageTitle>Steam 令牌</PageTitle>
+
+<div class="app">
+    <header class="topbar">
+        <span class="title">Steam 令牌</span>
+        @if (Unlocked)
+        {
+            <span class="sync @(UsingServerTime ? "ok" : "warn")" title="时间来源">
+                @(UsingServerTime ? "已校时" : "本机时间")
+            </span>
+            <button class="ghost" @onclick="Lock">锁定</button>
+        }
+    </header>
+
+    @if (State == UiState.Loading)
+    {
+        <p class="hint center">加载中…</p>
+    }
+    else if (State == UiState.Setup)
+    {
+        <section class="card">
+            <h2>设置保险库密码</h2>
+            <p class="hint">令牌密钥将用该密码加密后保存在这台设备上。忘记密码将无法恢复。</p>
+            <input type="password" @bind="Passphrase" placeholder="密码（至少 6 位）" autocomplete="new-password" />
+            <input type="password" @bind="PassphraseConfirm" placeholder="再输一次" autocomplete="new-password" />
+            <div class="proxy-field">
+                <span class="hint">转发代理（可选，例如 http://192.168.1.2:7890；留空则直连，没写 http:// 会自动补上）</span>
+                <input @bind="ProxyInput" @bind:event="oninput" @bind:after="OnProxyChanged" placeholder="http://主机:端口" autocapitalize="off" autocomplete="off" spellcheck="false" />
+            </div>
+            @if (Error is not null) { <p class="error">@Error</p> }
+            <button @onclick="CreateVault" disabled="@Busy">创建</button>
+        </section>
+    }
+    else if (State == UiState.Locked)
+    {
+        <section class="card">
+            <h2>解锁</h2>
+            <input type="password" @bind="Passphrase" placeholder="保险库密码" autocomplete="current-password"
+                   @onkeydown="OnUnlockKey" />
+            <div class="proxy-field">
+                <span class="hint">转发代理（可选，例如 http://192.168.1.2:7890；留空则直连，没写 http:// 会自动补上）</span>
+                <input @bind="ProxyInput" @bind:event="oninput" @bind:after="OnProxyChanged" placeholder="http://主机:端口" autocapitalize="off" autocomplete="off" spellcheck="false" />
+            </div>
+            @if (Error is not null) { <p class="error">@Error</p> }
+            <button @onclick="Unlock" disabled="@Busy">@(Busy ? "解锁中…" : "解锁")</button>
+        </section>
+    }
+    else
+    {
+        @if (Notice is not null) { <p class="hint notice">@Notice</p> }
+        <section class="list">
+            @if (Accounts.Count == 0)
+            {
+                <p class="hint center">还没有账号，点下面的按钮添加。</p>
+            }
+            @for (int i = 0; i < Accounts.Count; i++)
+            {
+                var a = Accounts[i];
+                int idx = i;
+                string code = SteamTotp.GenerateCode(a.SharedSecret, Now());
+                <div class="account" @key="a">
+                    <div class="acc-head">
+                        <span class="acc-ident">
+                            @if (a.Hidden)
+                            {
+                                @if (!string.IsNullOrEmpty(a.Note))
+                                {
+                                    <span class="acc-note-hero">@a.Note</span>
+                                }
+                                else
+                                {
+                                    <span class="acc-name acc-name-hidden" aria-label="用户名已隐藏">••••••</span>
+                                }
+                            }
+                            else
+                            {
+                                <span class="acc-name">@(string.IsNullOrEmpty(a.AccountName) ? "未命名账号" : a.AccountName)</span>
+                            }
+                        </span>
+                        <button class="icon-btn" @onclick="() => ToggleHidden(a)"
+                                title="@(a.Hidden ? "显示用户名" : "隐藏用户名")"
+                                aria-label="@(a.Hidden ? "显示用户名" : "隐藏用户名")"
+                                aria-pressed="@(a.Hidden ? "true" : "false")">
+                            @if (a.Hidden)
+                            {
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                            }
+                            else
+                            {
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                            }
+                        </button>
+                    </div>
+                    @if (!a.Hidden && !string.IsNullOrEmpty(a.Note))
+                    {
+                        <div class="acc-note">@a.Note</div>
+                    }
+                    @if (EditingNoteAccount == a)
+                    {
+                        <div class="note-edit">
+                            <input @bind="EditingNoteText" placeholder="备注（例如：主号 / 小号）" maxlength="60" />
+                            <div class="row">
+                                <button class="small" @onclick="SaveNote">保存备注</button>
+                                <button class="ghost small" @onclick="CancelEditNote">取消</button>
+                            </div>
+                        </div>
+                    }
+                    <div class="code-row">
+                        <span class="code">@FormatCode(code)</span>
+                        <button class="icon-btn copy-btn @(CopiedAccount == a ? "copied" : "")" @onclick="() => CopyCode(a)"
+                                title="@(CopiedAccount == a ? "已复制" : "复制验证码")" aria-label="复制验证码">
+                            @if (CopiedAccount == a)
+                            {
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                            }
+                            else
+                            {
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                            }
+                        </button>
+                        <span class="count">@(SteamTotp.SecondsRemaining(Now()))s</span>
+                    </div>
+                    <div class="bar"><div class="bar-fill" style="width:@(SteamTotp.SecondsRemaining(Now()) * 100 / SteamTotp.TimeStepSeconds)%"></div></div>
+                    <div class="acc-foot">
+                        <span class="acc-actions">
+                            <button class="ghost small" @onclick="() => StartEditNote(a)">备注</button>
+                            <button class="ghost small" @onclick="() => OpenConfirmations(a)">交易确认</button>
+                            <button class="ghost small" @onclick="() => Remove(a)">删除</button>
+                        </span>
+                        <span class="acc-actions">
+                            <button class="icon-btn sm" disabled="@(idx == 0)" @onclick="() => MoveAccount(a, -1)" title="上移" aria-label="上移">
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
+                            </button>
+                            <button class="icon-btn sm" disabled="@(idx == Accounts.Count - 1)" @onclick="() => MoveAccount(a, 1)" title="下移" aria-label="下移">
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                            </button>
+                        </span>
+                    </div>
+                </div>
+            }
+        </section>
+
+        @if (ConfAccount is not null)
+        {
+            <section class="card conf-card">
+                <div class="conf-head">
+                    <h2>交易确认 · @ConfAccount.AccountName</h2>
+                    <button class="ghost small" @onclick="CloseConfirmations">关闭</button>
+                </div>
+                <button class="ghost" @onclick="LoadConfirmations" disabled="@ConfBusy">@(ConfBusy ? "处理中…" : "刷新列表")</button>
+                @if (ConfError is not null) { <p class="error">@ConfError</p> }
+                @if (ConfMessage is not null) { <p class="hint">@ConfMessage</p> }
+                @if (!ConfBusy && ConfError is null && Confs.Count == 0)
+                {
+                    <p class="hint">没有待确认的项目。</p>
+                }
+                @foreach (var c in Confs)
+                {
+                    <div class="conf">
+                        <div class="conf-title">@c.Headline</div>
+                        @if (c.Summary.Count > 0)
+                        {
+                            <div class="hint">@string.Join(" · ", c.Summary)</div>
+                        }
+                        <div class="row">
+                            <button @onclick="() => Respond(c, true)" disabled="@ConfBusy">接受</button>
+                            <button class="ghost" @onclick="() => Respond(c, false)" disabled="@ConfBusy">拒绝</button>
+                        </div>
+                    </div>
+                }
+            </section>
+        }
+
+        @if (!ShowAdd && ConfAccount is null)
+        {
+            <button class="fixed-add" @onclick="() => { ShowAdd = true; Error = null; }">+ 添加账号</button>
+        }
+        else if (ShowAdd && ConfAccount is null)
+        {
+            <section class="card">
+                <h2>添加账号</h2>
+                <label class="file-pick">
+                    <span class="hint">从 maFiles 选择 .maFile 文件（可多选批量导入；加密的请同时选中 manifest.json）</span>
+                    <!-- no accept: iOS Files greys out unknown extensions like .maFile; selection is validated by content instead -->
+                    <InputFile OnChange="OnFilesSelected" multiple />
+                </label>
+                <p class="hint">或手动粘贴：</p>
+                <textarea rows="4" @bind="MaFileText" placeholder='粘贴 .maFile 内容，或只填 shared_secret 并填写账号名'></textarea>
+                <input @bind="ManualName" placeholder="账号名（可选，粘贴 maFile 时自动读取）" />
+                <input @bind="ManualSecret" placeholder="shared_secret（Base64，可选）" />
+                <input @bind="ManualNote" placeholder="备注（可选，方便区分多账号）" maxlength="60" />
+                @if (Error is not null) { <p class="error">@Error</p> }
+                <div class="row">
+                    <button @onclick="AddAccount" disabled="@Busy">保存</button>
+                    <button class="ghost" @onclick="CancelAdd">取消</button>
+                </div>
+            </section>
+        }
+    }
+</div>
+
+@if (ShowImportPassword)
+{
+    <div class="modal-backdrop">
+        <div class="card modal">
+            <h2>输入 maFile 密码</h2>
+            @if (PendingEncryptedFiles.Count == 1)
+            {
+                <p class="hint">@PendingEncryptedFiles[0].FileName 已加密，请输入导出该 maFile 时设置的密码。</p>
+            }
+            else
+            {
+                <p class="hint">已选 @PendingEncryptedFiles.Count 个加密的 maFile，请输入导出它们时设置的密码。</p>
+            }
+            <input type="password" @bind="ImportPassword" @onkeydown="OnImportPasswordKey" placeholder="maFile 密码" autocomplete="off" />
+            @if (ImportPasswordError is not null) { <p class="error">@ImportPasswordError</p> }
+            <div class="row">
+                <button @onclick="ConfirmEncryptedImport" disabled="@ImportBusy">@(ImportBusy ? "解密中…" : "解密并导入")</button>
+                <button class="ghost" @onclick="CancelEncryptedImport" disabled="@ImportBusy">取消</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    enum UiState { Loading, Setup, Locked, Unlocked }
+
+    private UiState State = UiState.Loading;
+    private bool Unlocked => State == UiState.Unlocked;
+    private string Passphrase = "";
+    private string PassphraseConfirm = "";
+    private string ProxyInput = "";
+    private string? Error;
+    private bool Busy;
+    private string? VaultBlob;
+    private List<SteamAccount> Accounts = new();
+    private long OffsetSeconds;
+    private bool UsingServerTime;
+    private bool ShowAdd;
+    private string MaFileText = "";
+    private string ManualName = "";
+    private string ManualSecret = "";
+    private string ManualNote = "";
+    private SteamAccount? EditingNoteAccount;
+    private string EditingNoteText = "";
+    private SteamAccount? CopiedAccount;
+    private CancellationTokenSource? _copiedCts;
+    private SteamAccount? ConfAccount;
+    private List<Confirmation> Confs = new();
+    private string? ConfError;
+    private string? ConfMessage;
+    private bool ConfBusy;
+
+    private List<PendingEncryptedFile> PendingEncryptedFiles = new();
+    private int PendingImportedCount;
+    private List<string> PendingFailures = new();
+    private bool ShowImportPassword;
+    private string ImportPassword = "";
+    private string? ImportPasswordError;
+    private bool ImportBusy;
+    private string? Notice;
+
+    private sealed record PendingEncryptedFile(string FileName, string Salt, string Iv, string Content);
+
+    private CancellationTokenSource? _cts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        VaultBlob = await JS.InvokeAsync<string?>("steamVault.load");
+        ProxyInput = await JS.InvokeAsync<string>("steamVault.loadProxy");
+        Relay.ProxyUrl = ProxyInput.Trim();
+        State = string.IsNullOrEmpty(VaultBlob) ? UiState.Setup : UiState.Locked;
+    }
+
+    private async Task OnProxyChanged()
+    {
+        string url = ProxyInput.Trim();
+        if (url.Length > 0 && !url.Contains("://")) url = "http://" + url;
+        Relay.ProxyUrl = url;
+        await JS.InvokeVoidAsync("steamVault.saveProxy", url);
+    }
+
+    private long Now() => DateTimeOffset.UtcNow.ToUnixTimeSeconds() + OffsetSeconds;
+
+    private static string FormatCode(string code) =>
+        code.Length == 5 ? code[..3] + " " + code[3..] : code;
+
+    private void OnUnlockKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") _ = Unlock();
+    }
+
+    private async Task CreateVault()
+    {
+        Error = null;
+        if (Passphrase.Length < 6) { Error = "密码至少 6 位"; return; }
+        if (Passphrase != PassphraseConfirm) { Error = "两次输入不一致"; return; }
+        Busy = true;
+        try
+        {
+            await SaveAccounts();
+            State = UiState.Unlocked;
+            PassphraseConfirm = "";
+            StateHasChanged();
+            await Start();
+        }
+        catch (Exception ex) { Error = ex.Message; }
+        finally { Busy = false; }
+    }
+
+    private async Task Unlock()
+    {
+        if (string.IsNullOrEmpty(Passphrase)) { Error = "请输入密码"; return; }
+        Error = null;
+        Busy = true;
+        try
+        {
+            var json = await JS.InvokeAsync<string>("steamVault.decrypt", Passphrase, VaultBlob);
+            Accounts = System.Text.Json.JsonSerializer.Deserialize<List<SteamAccount>>(json) ?? new();
+            State = UiState.Unlocked;
+            StateHasChanged();
+            await Start();
+        }
+        catch (JSException ex) { Error = ex.Message.Contains("密码错误") ? "密码错误" : "解密失败"; }
+        catch (Exception ex) { Error = ex.Message; }
+        finally { Busy = false; }
+    }
+
+    private async Task Start()
+    {
+        OffsetSeconds = await SteamTime.GetOffsetSecondsAsync(Http);
+        UsingServerTime = OffsetSeconds != 0;
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        _ = TickLoop(_cts.Token);
+    }
+
+    private async Task TickLoop(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(250));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+                await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private void Lock()
+    {
+        _cts?.Cancel();
+        Passphrase = "";
+        Accounts = new();
+        ShowAdd = false;
+        Error = null;
+        Notice = null;
+        EditingNoteAccount = null;
+        CopiedAccount = null;
+        CloseConfirmations();
+        ClearPendingImport();
+        State = UiState.Locked;
+    }
+
+    private void CancelAdd()
+    {
+        ShowAdd = false;
+        Error = null;
+        MaFileText = ManualName = ManualSecret = ManualNote = "";
+    }
+
+    // ---------- File picker import ----------
+
+    private async Task OnFilesSelected(InputFileChangeEventArgs e)
+    {
+        Error = null;
+        Notice = null;
+        try
+        {
+            const int maxSize = 4 * 1024 * 1024;
+            string? manifestJson = null;
+            var maFiles = new List<(string Name, string Content)>();
+
+            foreach (var file in e.GetMultipleFiles(100))
+            {
+                if (file.Size > maxSize) throw new InvalidOperationException($"文件 {file.Name} 过大（超过 4MB）。");
+                await using var stream = file.OpenReadStream(maxSize);
+                using var reader = new StreamReader(stream);
+                string text = await reader.ReadToEndAsync();
+
+                bool isManifest = file.Name.Equals("manifest.json", StringComparison.OrdinalIgnoreCase) ||
+                                  (file.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && text.Contains("\"entries\""));
+                if (isManifest)
+                {
+                    manifestJson = text;
+                }
+                else if (file.Name.EndsWith(".mafile", StringComparison.OrdinalIgnoreCase) ||
+                         text.TrimStart().StartsWith("{") || MaFile.LooksEncrypted(text))
+                {
+                    maFiles.Add((file.Name, text));
+                }
+            }
+
+            if (maFiles.Count == 0)
+            {
+                Error = "请选择 .maFile 文件（加密的请同时选择同目录下的 manifest.json）。";
+                return;
+            }
+
+            int imported = 0;
+            var failures = new List<string>();
+            var plainFiles = maFiles.Where(f => !MaFile.LooksEncrypted(f.Content)).ToList();
+            var encryptedFiles = maFiles.Where(f => MaFile.LooksEncrypted(f.Content)).ToList();
+
+            foreach (var (name, content) in plainFiles)
+            {
+                try
+                {
+                    await ImportAccount(MaFile.Parse(content));
+                    imported++;
+                }
+                catch (Exception ex)
+                {
+                    failures.Add($"{name}（{ex.Message}）");
+                }
+            }
+
+            if (encryptedFiles.Count == 0)
+            {
+                if (imported > 1 || failures.Count > 0) Notice = BuildNotice(imported, failures);
+                return;
+            }
+
+            if (manifestJson is null)
+            {
+                if (imported > 0 || failures.Count > 0)
+                    Notice = BuildNotice(imported, failures) + $"（{encryptedFiles.Count} 个加密文件未导入：缺少 manifest.json）";
+                else if (encryptedFiles.Count == 1)
+                    Error = "该 maFile 已加密，请同时选择 maFiles 文件夹里的 manifest.json（用于读取 salt/iv）。";
+                else
+                    Error = "选中的 maFile 已加密，请同时选择 maFiles 文件夹里的 manifest.json（用于读取 salt/iv）。";
+                return;
+            }
+
+            var entries = MaFile.ParseManifest(manifestJson);
+            var pending = new List<PendingEncryptedFile>();
+            foreach (var (name, content) in encryptedFiles)
+            {
+                var entry = entries.FirstOrDefault(x => string.Equals(x.Filename, name, StringComparison.OrdinalIgnoreCase) &&
+                                                        !string.IsNullOrEmpty(x.Salt) && !string.IsNullOrEmpty(x.Iv));
+                if (entry is null)
+                    failures.Add($"{name}（manifest.json 中没有对应加密条目）");
+                else
+                    pending.Add(new PendingEncryptedFile(name, entry.Salt, entry.Iv, content));
+            }
+
+            if (pending.Count == 0)
+            {
+                if (imported > 0 || failures.Count > 0) Notice = BuildNotice(imported, failures);
+                else Error = "manifest.json 中找不到所选 maFile 的加密条目，无法解密。";
+                return;
+            }
+
+            PendingEncryptedFiles = pending;
+            PendingImportedCount = imported;
+            PendingFailures = failures;
+            ImportPassword = "";
+            ImportPasswordError = null;
+            ShowImportPassword = true;
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+    }
+
+    private static string BuildNotice(int imported, List<string> failures)
+    {
+        string msg = imported > 0 ? $"已导入 {imported} 个账号。" : "未导入任何账号。";
+        if (failures.Count > 0)
+            msg += $"以下 {failures.Count} 个失败：{string.Join("；", failures)}";
+        return msg;
+    }
+
+    private void OnImportPasswordKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") _ = ConfirmEncryptedImport();
+    }
+
+    private async Task ConfirmEncryptedImport()
+    {
+        ImportPasswordError = null;
+        if (string.IsNullOrEmpty(ImportPassword)) { ImportPasswordError = "请输入密码"; return; }
+        if (PendingEncryptedFiles.Count == 0) { CancelEncryptedImport(); return; }
+
+        ImportBusy = true;
+        try
+        {
+            int ok = 0;
+            int wrongPassword = 0;
+            var failures = new List<string>(PendingFailures);
+            foreach (var f in PendingEncryptedFiles)
+            {
+                try
+                {
+                    // Browser WASM has no Aes.Create(); decryption runs in WebCrypto (same PBKDF2-SHA1/AES-CBC as SDA).
+                    string plainJson = await JS.InvokeAsync<string>(
+                        "steamVault.decryptMaFile", ImportPassword, f.Salt, f.Iv, f.Content);
+                    await ImportAccount(MaFile.Parse(plainJson));
+                    ok++;
+                }
+                catch (JSException ex)
+                {
+                    if (ex.Message.Contains("密码错误")) { wrongPassword++; failures.Add($"{f.FileName}（密码错误）"); }
+                    else failures.Add($"{f.FileName}（解密失败）");
+                }
+                catch (Exception ex)
+                {
+                    failures.Add($"{f.FileName}（{ex.Message}）");
+                }
+            }
+
+            if (ok == 0 && wrongPassword == PendingEncryptedFiles.Count)
+            {
+                ImportPasswordError = "密码错误，无法解密该 maFile。";
+                return;
+            }
+
+            Notice = BuildNotice(PendingImportedCount + ok, failures);
+            ClearPendingImport();
+        }
+        finally
+        {
+            ImportBusy = false;
+        }
+    }
+
+    private void CancelEncryptedImport()
+    {
+        ClearPendingImport();
+    }
+
+    private void ClearPendingImport()
+    {
+        PendingEncryptedFiles = new();
+        PendingImportedCount = 0;
+        PendingFailures = new();
+        ShowImportPassword = false;
+        ImportPassword = "";
+        ImportPasswordError = null;
+    }
+
+    // ---------- Add / note ----------
+
+    private async Task AddAccount()
+    {
+        Error = null;
+        try
+        {
+            SteamAccount account;
+            if (!string.IsNullOrWhiteSpace(MaFileText))
+            {
+                var text = MaFileText.Trim();
+                if (text.StartsWith("{"))
+                    account = SteamAuth.Core.MaFile.Parse(text);
+                else
+                    account = new SteamAccount { AccountName = ManualName.Trim(), SharedSecret = text };
+            }
+            else
+            {
+                account = new SteamAccount { AccountName = ManualName.Trim(), SharedSecret = ManualSecret.Trim() };
+            }
+            await ImportAccount(account);
+        }
+        catch (FormatException) { Error = "shared_secret 不是有效的 Base64。"; }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    private async Task ImportAccount(SteamAccount account)
+    {
+        if (string.IsNullOrWhiteSpace(account.SharedSecret))
+            throw new InvalidOperationException("缺少 shared_secret。");
+        if (string.IsNullOrWhiteSpace(account.AccountName))
+            account.AccountName = "Steam";
+        if (!string.IsNullOrWhiteSpace(ManualNote))
+            account.Note = ManualNote.Trim();
+        _ = SteamTotp.GenerateCode(account.SharedSecret, Now());
+
+        Accounts.Add(account);
+        await SaveAccounts();
+        MaFileText = ManualName = ManualSecret = ManualNote = "";
+        Error = null;
+        ShowAdd = false;
+    }
+
+    private void StartEditNote(SteamAccount account)
+    {
+        EditingNoteAccount = account;
+        EditingNoteText = account.Note ?? "";
+    }
+
+    private void CancelEditNote()
+    {
+        EditingNoteAccount = null;
+        EditingNoteText = "";
+    }
+
+    private async Task SaveNote()
+    {
+        if (EditingNoteAccount is null) return;
+        EditingNoteAccount.Note = string.IsNullOrWhiteSpace(EditingNoteText) ? null : EditingNoteText.Trim();
+        EditingNoteAccount = null;
+        EditingNoteText = "";
+        await SaveAccounts();
+    }
+
+    private async Task Remove(SteamAccount account)
+    {
+        if (ConfAccount == account) CloseConfirmations();
+        if (EditingNoteAccount == account) CancelEditNote();
+        if (CopiedAccount == account) CopiedAccount = null;
+        Accounts.Remove(account);
+        await SaveAccounts();
+    }
+
+    private async Task ToggleHidden(SteamAccount account)
+    {
+        account.Hidden = !account.Hidden;
+        await SaveAccounts();
+    }
+
+    private async Task MoveAccount(SteamAccount account, int delta)
+    {
+        int i = Accounts.IndexOf(account);
+        int j = i + delta;
+        if (i < 0 || j < 0 || j >= Accounts.Count) return;
+        (Accounts[i], Accounts[j]) = (Accounts[j], Accounts[i]);
+        await SaveAccounts();
+    }
+
+    private async Task CopyCode(SteamAccount account)
+    {
+        string code = SteamTotp.GenerateCode(account.SharedSecret, Now());
+        bool ok;
+        try { ok = await JS.InvokeAsync<bool>("steamVault.copyText", code); }
+        catch { ok = false; }
+        if (!ok) { Notice = "复制失败，请长按验证码手动复制。"; return; }
+
+        _copiedCts?.Cancel();
+        _copiedCts = new CancellationTokenSource();
+        var cts = _copiedCts;
+        CopiedAccount = account;
+        try
+        {
+            await Task.Delay(1500, cts.Token);
+            if (CopiedAccount == account)
+            {
+                CopiedAccount = null;
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task SaveAccounts()
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(Accounts);
+        var blob = await JS.InvokeAsync<string>("steamVault.encrypt", Passphrase, json);
+        await JS.InvokeVoidAsync("steamVault.save", blob);
+        VaultBlob = blob;
+    }
+
+    // ---------- Confirmations ----------
+
+    private async Task OpenConfirmations(SteamAccount account)
+    {
+        ConfAccount = account;
+        ShowAdd = false;
+        ConfMessage = null;
+        ConfError = null;
+        Confs = new();
+        await LoadConfirmations();
+    }
+
+    private void CloseConfirmations()
+    {
+        ConfAccount = null;
+        Confs = new();
+        ConfError = null;
+        ConfMessage = null;
+    }
+
+    private async Task LoadConfirmations()
+    {
+        if (ConfAccount is null) return;
+        ConfBusy = true;
+        ConfError = null;
+        ConfMessage = null;
+        string? tokenBefore = ConfAccount.AccessToken;
+        string? sidBefore = ConfAccount.SessionId;
+        try
+        {
+            var res = await SteamConfirmationClient.FetchAsync(Http, ConfAccount, Now());
+            Confs = res.Confirmations;
+            if (ConfAccount.AccessToken != tokenBefore || ConfAccount.SessionId != sidBefore)
+                await SaveAccounts();
+        }
+        catch (Exception ex)
+        {
+            ConfError = ex.Message;
+            Confs = new();
+        }
+        finally
+        {
+            ConfBusy = false;
+        }
+    }
+
+    private async Task Respond(Confirmation conf, bool accept)
+    {
+        if (ConfAccount is null) return;
+        ConfBusy = true;
+        ConfError = null;
+        ConfMessage = null;
+        try
+        {
+            bool ok = await SteamConfirmationClient.RespondAsync(Http, ConfAccount, Now(), conf, accept);
+            if (ok)
+            {
+                Confs.Remove(conf);
+                ConfMessage = accept ? "已接受确认。" : "已拒绝确认。";
+                await SaveAccounts();
+            }
+            else
+            {
+                ConfError = "操作失败，Steam 未返回成功。";
+            }
+        }
+        catch (Exception ex)
+        {
+            ConfError = ex.Message;
+        }
+        finally
+        {
+            ConfBusy = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _copiedCts?.Cancel();
+    }
+}

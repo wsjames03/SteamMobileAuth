@@ -1,0 +1,25 @@
+# 本地个人配置（含内网 IP / 本机服务配置），不要提交
+Caddyfile
+certs/
+
+# 交接文档（含服务器 IP、域名等个人信息）；脱敏版教程见 docs/DEPLOY_TUTORIAL.md
+HANDOFF.md
+
+# 构建产物（含本机用户路径、源码绝对路径）
+bin/
+obj/
+publish/
+SteamMobileAuth.Server/wwwroot/
+
+# 发布输出目录（通常在项目目录之外，一并忽略）
+out/
+out-*/
+
+# IDE / 工具 / 日志
+.vs/
+.idea/
+*.user
+*.suo
+*.log
+.DS_Store
+Thumbs.db

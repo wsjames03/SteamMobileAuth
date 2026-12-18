@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>教程：用 DuckDNS 免费域名 + Caddy 自动申请 Let's Encrypt 证书</title>
+<style>
+  :root {
+    --bg: #f5f7fa;
+    --panel: #ffffff;
+    --text: #1f2933;
+    --muted: #5b6b7b;
+    --accent: #1b6fdc;
+    --border: #d9e1ea;
+    --code-bg: #0f1b2d;
+    --code-text: #e6edf3;
+    --warn-bg: #fff7e6;
+    --warn-border: #f0c36d;
+    --ok: #17793c;
+    --danger: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 32px 18px 80px; }
+  header { margin-bottom: 28px; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 0 0 8px; }
+  header p { color: var(--muted); margin: 0; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 22px;
+    margin: 18px 0;
+  }
+  h2 { font-size: 20px; margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 16px; margin: 18px 0 8px; }
+  p { margin: 8px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+    font-size: 0.92em;
+    background: #eef2f6;
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  pre {
+    background: var(--code-bg);
+    color: var(--code-text);
+    border-radius: 10px;
+    padding: 14px 16px;
+    overflow-x: auto;
+    font: 13.5px/1.6 ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+    margin: 10px 0;
+  }
+  pre code { background: transparent; padding: 0; color: inherit; font-size: inherit; }
+  .note, .warn, .tip {
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin: 12px 0;
+    font-size: 14px;
+  }
+  .note { background: #eef5ff; border-left: 4px solid var(--accent); }
+  .warn { background: var(--warn-bg); border-left: 4px solid var(--warn-border); }
+  .tip { background: #eaf7ee; border-left: 4px solid var(--ok); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .danger { color: var(--danger); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 14px; }
+  th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f0f4f8; }
+  .toc { columns: 2; column-gap: 24px; font-size: 14px; }
+  .toc a { color: var(--accent); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 40px; text-align: center; }
+  @media (max-width: 620px) { .toc { columns: 1; } h1 { font-size: 23px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>教程：DuckDNS 免费域名 + Caddy 自动申请 Let's Encrypt 证书</h1>
+  <p>适用：已有 Debian 服务器和 Caddy 反向代理（之前用 <code>tls internal</code> 自签证书），现在改用免费域名获得受所有设备信任的 HTTPS 证书，手机无需安装任何根证书。示例域名 <code>forexample.duckdns.org</code>，示例服务器 IP <code>192.168.1.2</code>，默认 <code>ssh root@192.168.1.2</code> 登录。</p>
+</header>
+
+<div class="card">
+  <h2>为什么要这样做</h2>
+  <ul>
+    <li><code>tls internal</code> 自签证书：每台设备（电脑、iPhone、Android）都要手动安装并信任 Caddy 根证书，漏一步就提示"网站不安全"，而且 iOS 的"完全信任"开关很容易忘。</li>
+    <li>换成域名 + Let's Encrypt：证书由公共 CA 签发，所有设备天然信任，零配置、无警告。</li>
+    <li>DuckDNS 免费提供 <code>xxx.duckdns.org</code> 子域名，解析到你的 IP，足够个人自用。</li>
+  </ul>
+
+  <h3>目录</h3>
+  <div class="toc">
+    <a href="#s1">1. 注册 DuckDNS 并创建子域名</a><br>
+    <a href="#s2">2. 把域名指向服务器 IP</a><br>
+    <a href="#s3">3. 检查 DNS 是否生效</a><br>
+    <a href="#s4">4. 放行 80 和 443 端口</a><br>
+    <a href="#s5">5. 修改 Caddyfile</a><br>
+    <a href="#s6">6. 重载并确认证书签发</a><br>
+    <a href="#s7">7. 验证 HTTPS 与证书</a><br>
+    <a href="#s8">8. 手机端使用</a><br>
+    <a href="#s9">9. 维护：续期 / 换 IP / 换域名</a><br>
+    <a href="#s10">10. 常见问题排查</a>
+  </div>
+</div>
+
+<div class="card" id="s1">
+  <h2>1. 注册 DuckDNS 并创建子域名</h2>
+  <ol>
+    <li>浏览器打开 <a href="https://www.duckdns.org">https://www.duckdns.org</a></li>
+    <li>用 Google / GitHub / Twitter（X）等账号登录（不需要单独注册邮箱密码）。</li>
+    <li>登录后在页面上的 <code>add domain</code> 输入框填入你想要的子域名前缀，例如 <code>forexample</code>，点击 <code>add domain</code>，页面上就会出现 <code>forexample.duckdns.org</code>。</li>
+    <li>页面顶部会显示一个 <strong>token</strong>（形如 <code>xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx</code>），后面用 API 更新 IP 时需要它。<strong>token 相当于你 DuckDNS 账号的密码，不要公开贴出来。</strong></li>
+  </ol>
+</div>
+
+<div class="card" id="s2">
+  <h2>2. 把域名指向服务器 IP</h2>
+  <p><strong>方式 A：网页操作</strong></p>
+  <p>在 DuckDNS 页面 <code>forexample</code> 那一行找到 <code>current ip</code> 输入框，填 <code>192.168.1.2</code>，点 <code>update ip</code>。</p>
+
+  <p><strong>方式 B：命令行</strong>（本机或服务器上执行，把 token 和 IP 换成你的）：</p>
+<pre><code>curl "https://www.duckdns.org/update?domains=forexample&amp;token=你的TOKEN&amp;ip=192.168.1.2"</code></pre>
+  <p>返回 <code>OK</code> 即成功。</p>
+
+  <div class="note">
+    DuckDNS 会同时记录 A（IPv4）和 AAAA（IPv6）记录。如果网页上直接点 update，它可能把服务器的 IPv6 也填上——只要服务器确实有该 IPv6 且防火墙放行 443/80（ufw 规则对 v4/v6 都生效），访问会自动走 IPv6，同样没问题；如果服务器没有 IPv6，只带 <code>ip=IPv4</code> 参数更新即可。
+  </div>
+</div>
+
+<div class="card" id="s3">
+  <h2>3. 检查 DNS 是否生效</h2>
+<pre><code>nslookup forexample.duckdns.org
+# 或
+dig +short forexample.duckdns.org</code></pre>
+  <p>应该返回你的服务器 IP（<code>192.168.1.2</code>），如有 AAAA 则是服务器的 IPv6。DNS 生效通常只需几十秒（DuckDNS 的 TTL 很短）。</p>
+  <div class="warn">在 DNS 还没解析到你的服务器之前<strong>不要</strong>重载 Caddy：Let's Encrypt 的验证访问会打到错误的地方，导致申请失败。确认解析生效后再继续。</div>
+</div>
+
+<div class="card" id="s4">
+  <h2>4. 放行 80 和 443 端口</h2>
+  <p>Let's Encrypt 默认用 <strong>HTTP-01 或 TLS-ALPN-01</strong> 验证域名归属，需要公网能访问 <strong>80 和 443</strong>。Caddy 会临时在 80 端口响应验证请求，并自动把 http:// 跳转到 https://。</p>
+<pre><code>ufw status
+ufw allow 80/tcp comment "Caddy ACME HTTP-01"
+ufw allow 443/tcp comment "Caddy HTTPS"
+ufw status | grep -E "80/|443/"</code></pre>
+  <p>如果服务器前面有云厂商安全组/防火墙，也要放行 TCP 80 和 443。Caddy 能正常监听 <code>:80</code> 和 <code>:443</code> 即可（用 <code>ss -ltnp | grep -E ':80 |:443 '</code> 确认）。</p>
+</div>
+
+<div class="card" id="s5">
+  <h2>5. 修改 Caddyfile</h2>
+  <p>先备份，然后写入域名版配置（<strong>去掉</strong>原来的 <code>tls internal</code>）：</p>
+<pre><code>cp -a /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak.$(date +%s)
+
+cat &gt; /etc/caddy/Caddyfile &lt;&lt;'EOF'
+https://forexample.duckdns.org {
+	reverse_proxy 127.0.0.1:5203
+}
+EOF
+
+caddy fmt --overwrite /etc/caddy/Caddyfile
+caddy validate --config /etc/caddy/Caddyfile</code></pre>
+  <ul>
+    <li>站点地址写成 <code>https://你的域名</code>，不写端口默认就是 443。</li>
+    <li>删掉 <code>tls internal</code> 后，Caddy 会自动识别这是公网域名并尝试向 Let's Encrypt 申请证书（这也是 Caddy 的默认行为，无需配置 ACME 参数）。</li>
+    <li><code>reverse_proxy 127.0.0.1:5203</code> 保持指向本机的 SteamMobileAuth 服务不变。</li>
+  </ul>
+  <div class="note">如果之前配置里还有其他站点块（例如按 IP 的 <code>https://192.168.1.2</code>），替换掉它或者保留都行；保留的话旧 IP 的自签证书地址依然可用。不需要了就按上面直接覆盖。</div>
+</div>
+
+<div class="card" id="s6">
+  <h2>6. 重载 Caddy 并确认证书签发</h2>
+<pre><code>systemctl reload caddy
+journalctl -u caddy -f</code></pre>
+  <p>在日志里应能看到类似：</p>
+<pre><code>... "msg":"served key authentication certificate","server_name":"forexample.duckdns.org","challenge":"tls-alpn-01"
+... "msg":"certificate obtained successfully","identifier":"forexample.duckdns.org","issuer":"acme-v02.api.letsencrypt.org-directory"</code></pre>
+  <p>看到 <code>certificate obtained successfully</code> 后按 <code>Ctrl+C</code> 退出日志跟踪。签发通常几秒到几十秒完成。如果看到 <code>error</code> 字样，看第 10 节排查。</p>
+  <div class="note">证书申请成功后，以后再执行 <code>systemctl reload caddy</code> 不会重复申请（Caddy 会复用已存证书，并在到期前约 30 天自动续期，不需要 cron 或手工操作）。</div>
+</div>
+
+<div class="card" id="s7">
+  <h2>7. 验证 HTTPS 与证书</h2>
+<pre><code># 接口可用
+curl -sI https://forexample.duckdns.org/api/health
+curl -s https://forexample.duckdns.org/api/health
+# 预期：{"ok":true}
+
+# 查看证书颁发者（应为 Let's Encrypt）
+echo | openssl s_client -connect forexample.duckdns.org:443 -servername forexample.duckdns.org 2&gt;/dev/null \
+  | openssl x509 -noout -subject -issuer -dates
+# 预期 issuer 为 C=US, O=Let's Encrypt, CN=...；subject 为 CN=forexample.duckdns.org
+
+# HTTP 自动跳转 HTTPS（在服务器本机验证）
+curl -sI -H "Host: forexample.duckdns.org" http://127.0.0.1/ | head -4
+# 预期：HTTP/1.1 308 Permanent Redirect
+#       Location: https://forexample.duckdns.org/
+
+# 从另一台设备访问应无证书警告（公共 CA，不需要装任何根证书）
+curl -s https://forexample.duckdns.org/api/health</code></pre>
+  <p>在本地电脑和手机浏览器直接打开 <code>https://forexample.duckdns.org</code>，浏览器地址栏应显示正常的安全锁标志，<strong>不再需要安装任何自签根证书</strong>（之前装过的 Caddy 自签根证书可以删除）。</p>
+</div>
+
+<div class="card" id="s8">
+  <h2>8. 手机端使用</h2>
+  <ol>
+    <li>确认手机能打开 <code>https://forexample.duckdns.org</code> 且无证书警告。</li>
+    <li>iOS：Safari 打开 → 分享 → 添加到主屏幕；Android：Chrome 菜单 → 安装应用 / 添加到主屏幕。</li>
+    <li><strong>注意：换了域名等于换了 origin，保险库、代理设置都存在浏览器 localStorage 里，按 origin 隔离</strong>——新域名下保险库是空的，需要重新设置保险库密码、重新导入 maFile，并在登录页重新填写转发代理（如需要）。旧地址的数据不会自动迁移。</li>
+    <li>之后的离线使用、令牌码生成、交易确认与之前完全一样；PWA 缓存的是新域名下的资源。</li>
+  </ol>
+</div>
+
+<div class="card" id="s9">
+  <h2>9. 维护</h2>
+  <h3>证书续期</h3>
+  <p>全自动：Caddy 后台每 12 小时检查一次，证书到期前约 30 天自动向 Let's Encrypt 续期并重新加载，无需任何操作。</p>
+
+  <h3>服务器换 IP 时</h3>
+<pre><code>curl "https://www.duckdns.org/update?domains=forexample&amp;token=你的TOKEN&amp;ip=新的IP"
+# 返回 OK 后等 DNS 生效（几十秒）
+nslookup forexample.duckdns.org</code></pre>
+  <p>Caddy 不用改配置，证书跟域名绑定，换 IP 不影响。</p>
+
+  <h3>以后换成正式域名</h3>
+  <ol>
+    <li>在注册商处把域名的 A 记录指向服务器 IP</li>
+    <li>把 <code>/etc/caddy/Caddyfile</code> 里的 <code>forexample.duckdns.org</code> 换成新域名</li>
+    <li><code>caddy validate --config /etc/caddy/Caddyfile &amp;&amp; systemctl reload caddy</code></li>
+  </ol>
+</div>
+
+<div class="card" id="s10">
+  <h2>10. 常见问题排查</h2>
+  <table>
+    <tr><th>现象 / 日志</th><th>原因 / 处理</th></tr>
+    <tr><td>日志出现 <code>challenge failed</code> / <code>timeout during connect</code> / <code>connection refused</code></td><td>Let's Encrypt 访问不到你的 80 或 443：确认 DNS 已指向正确 IP、ufw 和云防火墙放行 80/443、Caddy 正在监听 80/443（<code>ss -ltnp | grep -E ':80 |:443 '</code>）</td></tr>
+    <tr><td><code>NXDOMAIN</code> / 解析不到域名</td><td>DuckDNS 子域名还没创建，或刚更新 DNS 还在传播，等几十秒再试</td></tr>
+    <tr><td>证书申请报 <code>rate limit</code></td><td>Let's Encrypt 对同一域名有频率限制（失败过多也会限流）。看准问题后再试，不要反复重载 Caddy 触发重复申请</td></tr>
+    <tr><td>浏览器仍提示不安全</td><td>确认访问的是 <code>https://</code> + 域名（不是旧 IP），并且证书的 subject 是当前域名（见第 7 节 openssl 命令）；可能需要强制刷新/重开 PWA</td></tr>
+    <tr><td>本地 curl 直连 80 端口被 <code>Connection reset</code></td><td>本地网络/代理对 80 端口的干扰，不影响 HTTPS 正常使用；在服务器上用 <code>curl -sI -H "Host: 域名" http://127.0.0.1/</code> 验证跳转即可</td></tr>
+    <tr><td>Caddy 报 bind 2019 / 重复启动错误</td><td>已有一个 Caddy 在运行，用 <code>systemctl status caddy</code> 管理，不要重复执行 <code>caddy start</code></td></tr>
+    <tr><td>页面 502 Bad Gateway</td><td>后端 SteamMobileAuth 没起来：<code>systemctl status steammobileauth</code>，确认监听 127.0.0.1:5203</td></tr>
+    <tr><td>手机报 <code>crypto.subtle undefined</code></td><td>不是安全上下文：必须用 <code>https://域名</code> 打开，不能是 http 或未信任证书的 https</td></tr>
+  </table>
+</div>
+
+<footer>DuckDNS + Caddy + Let's Encrypt 教程 · 示例域名 forexample.duckdns.org · 示例 IP 192.168.1.2</footer>
+</div>
+</body>
+</html>

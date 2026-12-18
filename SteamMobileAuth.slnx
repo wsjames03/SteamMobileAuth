@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="SteamAuth.Core/SteamAuth.Core.csproj" />
+  <Project Path="SteamMobileAuth.Server/SteamMobileAuth.Server.csproj" />
+  <Project Path="SteamMobileAuth.Web/SteamMobileAuth.Web.csproj" />
+</Solution>

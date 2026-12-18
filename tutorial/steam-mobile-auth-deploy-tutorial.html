@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>云端部署教程：SteamMobileAuth + Caddy 反向代理（Debian 11）</title>
+<style>
+  :root {
+    --bg: #f5f7fa;
+    --panel: #ffffff;
+    --text: #1f2933;
+    --muted: #5b6b7b;
+    --accent: #1b6fdc;
+    --border: #d9e1ea;
+    --code-bg: #0f1b2d;
+    --code-text: #e6edf3;
+    --warn-bg: #fff7e6;
+    --warn-border: #f0c36d;
+    --ok: #17793c;
+    --danger: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 32px 18px 80px; }
+  header { margin-bottom: 28px; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 0 0 8px; }
+  header p { color: var(--muted); margin: 0; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 22px;
+    margin: 18px 0;
+  }
+  h2 { font-size: 20px; margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 16px; margin: 18px 0 8px; }
+  p { margin: 8px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+    font-size: 0.92em;
+    background: #eef2f6;
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  pre {
+    background: var(--code-bg);
+    color: var(--code-text);
+    border-radius: 10px;
+    padding: 14px 16px;
+    overflow-x: auto;
+    font: 13.5px/1.6 ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+    margin: 10px 0;
+  }
+  pre code { background: transparent; padding: 0; color: inherit; font-size: inherit; }
+  .note, .warn, .tip {
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin: 12px 0;
+    font-size: 14px;
+  }
+  .note { background: #eef5ff; border-left: 4px solid var(--accent); }
+  .warn { background: var(--warn-bg); border-left: 4px solid var(--warn-border); }
+  .tip { background: #eaf7ee; border-left: 4px solid var(--ok); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .danger { color: var(--danger); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 14px; }
+  th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f0f4f8; }
+  .toc { columns: 2; column-gap: 24px; font-size: 14px; }
+  .toc a { color: var(--accent); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  .arch {
+    font: 13.5px/1.8 ui-monospace, SFMono-Regular, Consolas, monospace;
+    background: #0f1b2d; color: #e6edf3; border-radius: 10px; padding: 14px 16px; overflow-x: auto;
+  }
+  footer { color: var(--muted); font-size: 13px; margin-top: 40px; text-align: center; }
+  @media (max-width: 620px) { .toc { columns: 1; } h1 { font-size: 23px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>云端部署教程：SteamMobileAuth + Caddy 反向代理</h1>
+  <p>目标：把 SteamMobileAuth 部署到 Debian 11 云服务器，通过 Caddy 提供 HTTPS（443 端口），systemd 开机自启，并把根证书下载到本地。示例服务器地址 <code>192.168.1.2</code>，默认使用 <code>ssh root@192.168.1.2</code> 登录。</p>
+</header>
+
+<div class="card">
+  <h2>部署后架构</h2>
+  <div class="arch">手机 / 浏览器<br>
+&nbsp;&nbsp;│ HTTPS :443（Caddy 自签内部 CA 证书）<br>
+&nbsp;&nbsp;▼<br>
+Caddy（systemd: caddy.service）<br>
+&nbsp;&nbsp;│ reverse_proxy → http://127.0.0.1:5203<br>
+&nbsp;&nbsp;▼<br>
+SteamMobileAuth.Server（systemd: steammobileauth.service，绑定 127.0.0.1）<br>
+&nbsp;&nbsp;│ /api/relay 转发 Steam 请求（代理地址由前端登录页填写）<br>
+&nbsp;&nbsp;▼<br>
+steamcommunity.com / api.steampowered.com</div>
+  <p>手机端要求 HTTPS（WebCrypto、Service Worker / PWA 离线能力都只在安全上下文可用），所以由 Caddy 终结 TLS；应用本身只监听本机回环，不直接对外暴露。</p>
+
+  <h3>目录</h3>
+  <div class="toc">
+    <a href="#s1">1. 环境要求</a><br>
+    <a href="#s2">2. 上传程序到服务器</a><br>
+    <a href="#s3">3. 配置 systemd 自启</a><br>
+    <a href="#s4">4. 安装 Caddy</a><br>
+    <a href="#s5">5. 配置 443 反向代理</a><br>
+    <a href="#s6">6. 防火墙放行 443</a><br>
+    <a href="#s7">7. 验证 HTTPS 访问</a><br>
+    <a href="#s8">8. 下载并安装证书</a><br>
+    <a href="#s9">9. 手机端接入</a><br>
+    <a href="#s10">10. 日常管理与更新</a><br>
+    <a href="#s11">11. 常见问题排查</a>
+  </div>
+</div>
+
+<div class="card" id="s1">
+  <h2>1. 环境要求</h2>
+  <table>
+    <tr><th>项目</th><th>要求</th></tr>
+    <tr><td>服务器</td><td>Debian 11 (bullseye) x64，具有公网 IP；支持 systemd；示例地址 <code>192.168.1.2</code></td></tr>
+    <tr><td>登录方式</td><td><code>ssh root@192.168.1.2</code></td></tr>
+    <tr><td>本地构建</td><td>Windows 上已用 .NET 8 SDK 打出 Linux 自包含包 <code>out-linux</code>（约 112 MB，含运行时和 <code>wwwroot</code> 前端）</td></tr>
+    <tr><td>端口</td><td>对外：22（SSH）、443（HTTPS）；应用内部使用 127.0.0.1:5203</td></tr>
+    <tr><td>磁盘</td><td>建议剩余空间 ≥ 1 GB（程序约 120 MB + 日志）</td></tr>
+  </table>
+
+  <h3>本地如何构建 out-linux（供参考）</h3>
+  <p>在项目目录 <code>SteamMobileAuth\</code> 下（PowerShell）：</p>
+<pre><code># 1) 发布前端静态资源
+dotnet publish SteamMobileAuth.Web -c Release -o publish
+
+# 2) 把前端拷进服务端项目的 wwwroot
+Remove-Item -Recurse -Force SteamMobileAuth.Server\wwwroot -ErrorAction SilentlyContinue
+mkdir SteamMobileAuth.Server\wwwroot
+Copy-Item -Recurse publish\wwwroot\* SteamMobileAuth.Server\wwwroot\
+
+# 3) 发布 Linux x64 自包含服务端
+dotnet publish SteamMobileAuth.Server -c Release -r linux-x64 --self-contained true -o ..\out-linux</code></pre>
+  <div class="note">这样打出来的包自带 .NET 8 运行时，Debian 上不需要另外安装 .NET。服务器上只需保证系统有 <code>libicu</code>（Debian 11 默认带 <code>libicu67</code>，没有的话 <code>apt install -y libicu67</code>）。</div>
+</div>
+
+<div class="card" id="s2">
+  <h2>2. 上传程序到服务器</h2>
+  <p>先确认服务器目录存在并统一权限（<code>www-data</code> 需要能读取和执行）：</p>
+<pre><code># 本地 PowerShell
+ssh root@192.168.1.2 "mkdir -p /opt/steammobileauth && chmod 755 /opt/steammobileauth"
+
+# 上传整个目录（Windows 自带 OpenSSH 的 scp）
+scp -r d:\Games\App\out-linux\* root@192.168.1.2:/opt/steammobileauth/</code></pre>
+  <p>上传后在服务器上确认可执行权限和归属：</p>
+<pre><code>ssh root@192.168.1.2
+ls -l /opt/steammobileauth/SteamMobileAuth.Server
+ls /opt/steammobileauth/wwwroot
+
+# 确保可执行、且 www-data 可读
+chmod +x /opt/steammobileauth/SteamMobileAuth.Server
+chmod -R a+rX /opt/steammobileauth</code></pre>
+  <div class="warn">注意 <code>/opt/steammobileauth</code> 目录本身权限不能是 <code>0700</code>，否则以 <code>www-data</code> 运行的服务会报权限拒绝、找不到 <code>wwwroot</code>。用 <code>chmod 755 /opt/steammobileauth</code> 即可。</div>
+</div>
+
+<div class="card" id="s3">
+  <h2>3. 配置 systemd 自启（SteamMobileAuth）</h2>
+  <p>创建 <code>/etc/systemd/system/steammobileauth.service</code>：</p>
+<pre><code>cat &gt; /etc/systemd/system/steammobileauth.service &lt;&lt;'EOF'
+[Unit]
+Description=SteamMobileAuth Server
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/steammobileauth
+ExecStart=/opt/steammobileauth/SteamMobileAuth.Server
+Environment=URLS=http://127.0.0.1:5203
+Restart=always
+User=www-data
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now steammobileauth
+systemctl status steammobileauth --no-pager</code></pre>
+  <ul>
+    <li><code>URLS=http://127.0.0.1:5203</code>：只监听本机回环，外部无法绕过 Caddy 直连 HTTP 端口。</li>
+    <li>不需要配置 <code>PROXY_URL</code>：登录界面里填写的代理地址会随 <code>/api/relay</code> 请求传给服务端。</li>
+    <li><code>Restart=always</code>：进程崩溃自动拉起，配合 <code>enable</code> 实现开机自启。</li>
+  </ul>
+  <p>验证应用已经起来：</p>
+<pre><code>curl -s http://127.0.0.1:5203/api/health
+# 预期输出：{"ok":true}</code></pre>
+</div>
+
+<div class="card" id="s4">
+  <h2>4. 安装 Caddy</h2>
+  <p>如果 Debian 源的候选版本已经较新（≥ 2.6），可以直接装：</p>
+<pre><code>apt-get update
+apt-cache policy caddy        # 看 Candidate 版本
+apt-get install -y caddy</code></pre>
+  <p>如果源里版本太老或没有此包，使用 Caddy 官方 APT 源（支持 Debian 11）：</p>
+<pre><code>apt-get install -y debian-keyring debian-archive-keyring apt-transport-https curl
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | tee /etc/apt/sources.list.d/caddy-stable.list
+apt-get update
+apt-get install -y caddy</code></pre>
+  <p>安装完成后确认版本与模块：</p>
+<pre><code>caddy version
+caddy list-modules | grep -E "reverse_proxy|issuance.internal"</code></pre>
+  <div class="note">apt 安装会自带 <code>caddy.service</code>（默认以 <code>caddy</code> 用户运行，读取 <code>/etc/caddy/Caddyfile</code>），本教程直接使用它做自启管理。</div>
+</div>
+
+<div class="card" id="s5">
+  <h2>5. 配置 443 反向代理</h2>
+  <p>编辑 <code>/etc/caddy/Caddyfile</code>：</p>
+<pre><code>cp -a /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak.$(date +%s) 2&gt;/dev/null || true
+
+cat &gt; /etc/caddy/Caddyfile &lt;&lt;'EOF'
+https://192.168.1.2 {
+	tls internal
+	reverse_proxy 127.0.0.1:5203
+}
+EOF
+
+caddy fmt --overwrite /etc/caddy/Caddyfile
+caddy validate --config /etc/caddy/Caddyfile</code></pre>
+  <ul>
+    <li><code>https://192.168.1.2</code> 没有写端口，默认就是 <strong>443</strong>。</li>
+    <li><code>tls internal</code>：用 Caddy 内置的本地 CA 为这个 IP 签发证书（无需域名，无需外网 ACME）。首次启动时会自动生成根证书和站点证书。</li>
+    <li>如果以后绑定了域名（如 <code>auth.example.com</code>），把第一行改成 <code>https://auth.example.com</code> 并删掉 <code>tls internal</code>，Caddy 会自动向 Let's Encrypt 申请受公网信任的证书（需要放行 80 和 443）。</li>
+  </ul>
+  <p>启动并设为开机自启：</p>
+<pre><code>systemctl enable --now caddy
+systemctl restart caddy
+systemctl is-enabled caddy && systemctl is-active caddy
+ss -ltnp | grep -E ':443 |:5203 '</code></pre>
+  <p>应看到 caddy 监听 <code>*:443</code>，SteamMobileAuth 监听 <code>127.0.0.1:5203</code>。</p>
+</div>
+
+<div class="card" id="s6">
+  <h2>6. 防火墙放行 443（ufw）</h2>
+<pre><code>ufw status
+ufw allow 443/tcp comment "SteamMobileAuth Caddy"
+ufw status numbered</code></pre>
+  <p>确保 <code>22/tcp</code>（SSH）和 <code>443/tcp</code> 处于 ALLOW 状态。如果之前为其他服务放行过无用端口（例如 3000/3001），可一并清理：</p>
+<pre><code>ufw delete allow 3000/tcp
+ufw delete allow 3001/tcp</code></pre>
+  <div class="note">若云服务商控制台还有额外的防火墙/安全组（Vultr 一般没有），也需要放行 TCP 443。</div>
+</div>
+
+<div class="card" id="s7">
+  <h2>7. 验证 HTTPS 访问</h2>
+  <p>在服务器上先自测（<code>-k</code> 跳过本机信任校验）：</p>
+<pre><code>curl -sk https://192.168.1.2/api/health
+# 预期：{"ok":true}
+curl -sk https://192.168.1.2/ | grep -o '&lt;title&gt;[^&lt;]*&lt;/title&gt;'
+# 预期：&lt;title&gt;Steam 令牌&lt;/title&gt;</code></pre>
+  <div class="note">在服务器上用 <code>https://127.0.0.1</code> 访问会握手失败，这是正常的：证书是按站点地址 <code>192.168.1.2</code> 签发的，SNI/地址不匹配。用公网 IP 或域名验证即可。</div>
+  <p>在本地电脑浏览器访问 <code>https://192.168.1.2</code> 时，因为根证书尚未安装，会先出现证书不受信任警告——下一步把证书装到本地。</p>
+</div>
+
+<div class="card" id="s8">
+  <h2>8. 下载并安装证书</h2>
+  <p>Caddy 的本地 CA 文件在服务器上（apt 安装、以 <code>caddy</code> 用户运行时）：</p>
+<pre><code>/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
+/var/lib/caddy/.local/share/caddy/pki/authorities/local/intermediate.crt</code></pre>
+  <p>下载到本地：</p>
+<pre><code># 本地 PowerShell（在你想保存证书的目录执行）
+mkdir d:\certs -Force
+scp root@192.168.1.2:/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt d:\certs\caddy-root.crt
+scp root@192.168.1.2:/var/lib/caddy/.local/share/caddy/pki/authorities/local/intermediate.crt d:\certs\caddy-intermediate.crt</code></pre>
+
+  <h3>安装到这台 Windows（当前用户）</h3>
+<pre><code>Import-Certificate -FilePath d:\certs\caddy-root.crt -CertStoreLocation Cert:\CurrentUser\Root</code></pre>
+  <p>完成后刷新浏览器，<code>https://192.168.1.2</code> 不再有证书警告。</p>
+  <div class="warn">每台要访问这个站点的设备都需要单独信任 <code>caddy-root.crt</code>（Windows 的信任不会同步到手机）。删除浏览器数据或重装系统后需要重新安装。</div>
+  <div class="note">如果 Caddy 查看证书位置不同，用 <code>find /var/lib/caddy /root/.local/share/caddy -name root.crt 2&gt;/dev/null</code> 查找。</div>
+</div>
+
+<div class="card" id="s9">
+  <h2>9. 手机端接入</h2>
+  <ol>
+    <li>先让手机能拿到 <code>caddy-root.crt</code>：可通过网盘/聊天工具传给手机，或在服务器上临时起个 HTTP 下载：<code>cd /var/lib/caddy/.local/share/caddy/pki/authorities/local &amp;&amp; python3 -m http.server 8080</code>，手机浏览器访问 <code>http://192.168.1.2:8080/root.crt</code>（用完停掉，并在 ufw 中放行 8080）。</li>
+    <li><strong>iPhone</strong>：Safari 下载 <code>root.crt</code> → 设置 → 已下载描述文件 → 安装 → 设置 → 通用 → 关于本机 → 证书信任设置 → 打开「Caddy Local Authority」的完全信任。</li>
+    <li><strong>Android</strong>：设置 → 安全 → 加密与凭据 → 安装证书 → CA 证书 → 选择 <code>root.crt</code>。</li>
+    <li>手机浏览器访问 <code>https://192.168.1.2</code>，确认无证书警告后，用 Safari「分享 → 添加到主屏幕」或 Chrome「安装应用」把 PWA 装到桌面。</li>
+    <li>首次打开在线等待缓存加载完成；之后可离线打开、生成令牌码（交易确认仍需联网）。</li>
+    <li>在新的 origin 里保险库为空：需要<strong>重新设置保险库密码、导入 maFile</strong>；如果服务器访问 Steam 受限，在登录页面的「转发代理」里填写可用代理（如 <code>http://1.2.3.4:7890</code>），留空则服务器直连。</li>
+  </ol>
+</div>
+
+<div class="card" id="s10">
+  <h2>10. 日常管理与更新</h2>
+  <h3>常用命令（服务器上）</h3>
+<pre><code>systemctl status steammobileauth caddy
+journalctl -u steammobileauth -n 50 --no-pager     # 应用日志
+journalctl -u caddy -n 50 --no-pager               # Caddy 日志
+systemctl restart steammobileauth
+caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy</code></pre>
+
+  <h3>更新应用</h3>
+<pre><code># 本地重新构建 out-linux 后上传
+scp -r d:\Games\App\out-linux\* root@192.168.1.2:/opt/steammobileauth/
+
+# 服务器上重启服务
+systemctl restart steammobileauth</code></pre>
+  <div class="note">PWA 前端有 Service Worker 缓存：更新后手机上需要彻底关闭 PWA 再重开（或电脑上 Ctrl+Shift+R）才能看到新版本。当前版本的 Service Worker 已开启 <code>skipWaiting</code> + <code>clients.claim</code>，后续刷新一两次即可生效。</div>
+
+  <h3>健康检查</h3>
+<pre><code>curl -s https://192.168.1.2/api/health     # 本机已信任证书后
+# {"ok":true}</code></pre>
+</div>
+
+<div class="card" id="s11">
+  <h2>11. 常见问题排查</h2>
+  <table>
+    <tr><th>现象</th><th>原因 / 处理</th></tr>
+    <tr><td>手机打开报 <code>crypto.subtle … undefined</code></td><td>用的是 <code>http://IP:5203</code> 或未受信任的 HTTPS。必须用证书被信任后的 <code>https://</code> 地址</td></tr>
+    <tr><td>浏览器提示证书不受信任</td><td>还没安装 <code>caddy-root.crt</code>；Windows 用 Import-Certificate；手机按第 9 节安装并「完全信任」</td></tr>
+    <tr><td>HTTPS 502 / 502 Bad Gateway</td><td>后端没起来：<code>systemctl status steammobileauth</code>；确认它监听 127.0.0.1:5203；Caddyfile 的 <code>reverse_proxy</code> 地址正确</td></tr>
+    <tr><td>服务启动失败（权限）</td><td>以 <code>www-data</code> 运行需要能读 <code>/opt/steammobileauth</code>：<code>chmod 755 /opt/steammobileauth &amp;&amp; chmod -R a+rX /opt/steammobileauth</code>，可执行文件要有 <code>+x</code></td></tr>
+    <tr><td>443 端口被占用</td><td><code>ss -ltnp | grep :443</code> 查看占用进程（如旧的 nginx/apache）；停掉或换 Caddy 监听端口</td></tr>
+    <tr><td>Caddy 启动报 bind 2019 失败</td><td>已经有一个 Caddy 在运行（admin API 端口冲突）。<code>caddy stop</code> 或直接用 systemd 管理，不要重复启动</td></tr>
+    <tr><td>磁盘写满导致服务/删除异常</td><td><code>df -h /</code> 检查；常见为大日志：<code>journalctl --vacuum-size=100M</code>、<code>truncate -s 0 /var/log/xxx.log</code>；给日志配 logrotate</td></tr>
+    <tr><td>交易确认报无法连接 Steam</td><td>服务器到 Steam 不通：在登录界面「转发代理」里填服务器可用的代理地址（格式 <code>http://主机:端口</code>，不带 http:// 会自动补）</td></tr>
+    <tr><td>换了 IP/端口后保险库没了</td><td>保险库存在浏览器 localStorage，按 origin 隔离。固定使用同一个地址；新地址重新导入 maFile</td></tr>
+  </table>
+</div>
+
+<footer>SteamMobileAuth 云端部署教程（Debian 11 + Caddy）· 示例地址 192.168.1.2</footer>
+</div>
+</body>
+</html>
