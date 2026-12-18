@@ -232,7 +232,7 @@ caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
 ### 已完成
 
 1. **Steam 5 位码生成**：30 秒步长，与原版 SDA `GenerateSteamGuardCodeForTime` 交叉比对 2000 组 0 差异
-2. **导入**：粘贴 maFile JSON / 手填 `shared_secret` + 账号名；文件选择支持多选 `.maFile`（最多 100 个），加密 maFile 自动识别并弹窗，支持多个加密 maFile 共用一个 `manifest.json`、输一次密码批量解密；`InputFile` 不设 `accept`（iOS Safari 会把未知扩展名 `.maFile` 置灰），改为按文件名/内容识别
+2. **导入**：粘贴 maFile JSON / 手填 `shared_secret` + 账号名；文件选择支持多选 `.maFile` 或 `.zip`（最多 100 个），zip 内可包含 `.maFile` 与 `manifest.json`，普通 zip 自动解压、加密 zip（ZipCrypto / AES-256）弹窗输入压缩包密码后解压；加密 maFile 自动识别并弹窗，支持多个加密 maFile 共用一个 `manifest.json`、输一次密码批量解密；`InputFile` 不设 `accept`（iOS Safari 会把未知扩展名 `.maFile` 置灰），改为按文件名/内容识别（zip 按魔数 `PK` 识别）
 3. **本地加密保险库**：PBKDF2-SHA256(210000) + AES-256-GCM → `localStorage`（key `steamVault.v1`），每次保存新随机 salt/iv；数据按 origin 隔离，换域名/端口/协议 = 新 origin 需重新导入
 4. **备注 / 排序 / 隐藏用户名 / 复制验证码**：备注可编辑；上下箭头排序保存进保险库；眼睛按钮隐藏用户名（有备注则放大显示在用户名位置，否则显示 `••••••`）；验证码一键复制
 5. **交易确认**：列确认项、接受/拒绝；AccessToken 过期自动用 RefreshToken 换新并回写保险库

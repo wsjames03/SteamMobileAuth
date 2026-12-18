@@ -80,6 +80,43 @@ window.steamVault = {
     else localStorage.removeItem("steamProxyUrl.v1");
   },
 
+  // WinZip AES (AE-1/AE-2) encrypted zip entry: PBKDF2-HMAC-SHA1(1000) + AES-CTR (little-endian counter) + HMAC-SHA1.
+  // SharpZipLib's AES path needs Aes.Create(), which is unavailable in browser WASM, so it runs in WebCrypto here.
+  // rawB64 is [salt][2-byte verifier][ciphertext][10-byte auth code]; returns base64 of decrypted (still compressed) bytes.
+  async decryptZipAes(password, rawB64, keySizeBits) {
+    const raw = this._unb64(rawB64);
+    const keyLen = keySizeBits / 8;
+    const saltLen = keyLen / 2;
+    if (raw.length < saltLen + 12) throw new Error("压缩包数据无效");
+    const salt = raw.slice(0, saltLen);
+    const verifier = raw.slice(saltLen, saltLen + 2);
+    const authCode = raw.slice(raw.length - 10);
+    const cipher = raw.slice(saltLen + 2, raw.length - 10);
+    const material = await crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits(
+      { name: "PBKDF2", salt, iterations: 1000, hash: "SHA-1" }, material, (2 * keyLen + 2) * 8);
+    const derived = new Uint8Array(bits);
+    const encKey = derived.slice(0, keyLen);
+    const authKey = derived.slice(keyLen, 2 * keyLen);
+    if (derived[2 * keyLen] !== verifier[0] || derived[2 * keyLen + 1] !== verifier[1])
+      throw new Error("密码错误");
+    const hmacKey = await crypto.subtle.importKey("raw", authKey, { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+    const mac = new Uint8Array(await crypto.subtle.sign("HMAC", hmacKey, cipher));
+    for (let i = 0; i < 10; i++) if (mac[i] !== authCode[i]) throw new Error("密码错误");
+    const aesKey = await crypto.subtle.importKey("raw", encKey, "AES-CTR", false, ["encrypt"]);
+    const out = new Uint8Array(cipher.length);
+    for (let block = 0, off = 0; off < cipher.length; block++, off += 16) {
+      const counter = new Uint8Array(16);
+      let n = block + 1;
+      for (let j = 0; j < 16 && n > 0; j++) { counter[j] = n & 0xff; n = Math.floor(n / 256); }
+      const chunk = cipher.subarray(off, Math.min(off + 16, cipher.length));
+      const ks = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-CTR", counter, length: 128 }, aesKey, chunk));
+      out.set(ks, off);
+    }
+    return this._b64(out);
+  },
+
   // Clipboard API needs a secure context (HTTPS/localhost); fall back to execCommand otherwise.
   async copyText(text) {
     try {

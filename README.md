@@ -14,7 +14,7 @@
 
 - **Steam 令牌 5 位码**：30 秒步长，算法与原版 SDA 完全一致
 - **本地加密保险库**：密码经 PBKDF2-SHA256(210,000 次) + AES-256-GCM 加密后只保存在浏览器 `localStorage`；**服务器不保存任何账号数据**
-- **多账号导入**：粘贴 maFile JSON / 手填 `shared_secret` + 账号名 / 一次选择多个 `.maFile` 批量导入；加密的 maFile 自动识别并弹窗输一次密码批量解密（需同时选中同目录 `manifest.json`）
+- **多账号导入**：粘贴 maFile JSON / 手填 `shared_secret` + 账号名 / 一次选择多个 `.maFile` 批量导入；也可直接选择包含 `.maFile` 和 `manifest.json` 的 `.zip` 压缩包（普通 zip 自动解压，加密 zip 支持 ZipCrypto 与 AES-256，会提示输入压缩包密码）；加密的 maFile 自动识别并弹窗输一次密码批量解密（需同时选中同目录 `manifest.json`）
 - **账号卡片**：备注编辑、上下移动排序、一键隐藏用户名（隐藏后备注放大显示在用户名位置）、一键复制验证码
 - **交易确认**：列出待确认项目并接受/拒绝；`AccessToken` 过期时自动用 `RefreshToken` 换新并回写保险库
 - **代理设置**：登录页可填转发代理地址，按请求经后端转发；留空则服务器直连
@@ -77,7 +77,7 @@ $env:URLS="http://127.0.0.1:5203"
 1. 首次打开设置保险库密码（至少 6 位）。忘记密码无法恢复。
 2. 点「+ 添加账号」：
    - 粘贴 `.maFile` 内容或手填 `shared_secret`
-   - 或选择 `.maFile` 文件（可多选）；加密的 maFile 请同时选中同目录的 `manifest.json`
+   - 或选择 `.maFile` / `.zip` 文件（可多选）；zip 内可包含 `.maFile` 与 `manifest.json`（支持 ZipCrypto / AES-256 加密 zip，会提示输入压缩包密码）；加密的 maFile 请同时选中同目录的 `manifest.json`
 3. 账号卡片上：
    - 眼睛图标：隐藏/显示用户名（隐藏后有备注则放大显示备注）
    - 复制图标：复制 5 位验证码（不含空格）到剪贴板
@@ -116,7 +116,7 @@ A port of the core features of [Steam Desktop Authenticator (SDA)](https://githu
 
 - **Steam Guard 5-character codes**: 30-second time step, algorithm identical to upstream SDA
 - **Local encrypted vault**: passphrase → PBKDF2-SHA256 (210,000 iterations) + AES-256-GCM, stored only in browser `localStorage`; **the server stores no account data**
-- **Multi-account import**: paste maFile JSON / enter `shared_secret` + account name / select multiple `.maFile` files at once; encrypted maFiles are detected automatically and decrypted in one batch after entering the password once (select `manifest.json` from the same folder alongside them)
+- **Multi-account import**: paste maFile JSON / enter `shared_secret` + account name / select multiple `.maFile` files at once; you can also pick `.zip` archives containing `.maFile` files and `manifest.json` (plain zips are extracted automatically; encrypted zips using ZipCrypto or AES-256 prompt for the archive password); encrypted maFiles are detected automatically and decrypted in one batch after entering the password once (select `manifest.json` from the same folder alongside them)
 - **Account cards**: edit notes, reorder with up/down buttons, one-tap hide username (the note is shown enlarged in place of the username while hidden), one-tap copy code
 - **Trade confirmations**: list pending confirmations and accept/decline; expired `AccessToken` is refreshed automatically with `RefreshToken` and written back to the vault
 - **Proxy setting**: enter a relay proxy on the login screen; used per request by the backend; leave empty for direct connection
@@ -179,7 +179,7 @@ Key points:
 1. On first launch, set a vault passphrase (at least 6 characters). It cannot be recovered if forgotten.
 2. Tap "+ 添加账号" (Add account):
    - Paste `.maFile` contents, or enter `shared_secret` manually
-   - Or pick `.maFile` files (multi-select supported); for encrypted maFiles also select `manifest.json` from the same folder
+   - Or pick `.maFile` / `.zip` files (multi-select supported); a zip may contain `.maFile` files plus `manifest.json` (ZipCrypto and AES-256 encrypted zips are supported and prompt for the archive password); for encrypted maFiles also select `manifest.json` from the same folder
 3. On each account card:
    - Eye icon: hide/show username (while hidden, the note is shown enlarged if present)
    - Copy icon: copy the 5-character code (without the space) to the clipboard

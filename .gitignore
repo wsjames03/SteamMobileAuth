@@ -2,8 +2,9 @@
 Caddyfile
 certs/
 
-# 交接文档（含服务器 IP、域名等个人信息）；脱敏版教程见 docs/DEPLOY_TUTORIAL.md
+# 交接文档与本地 Vultr 部署命令（含服务器 IP、域名等个人信息）
 HANDOFF.md
+VULTR_DEPLOY.*
 
 # 构建产物（含本机用户路径、源码绝对路径）
 bin/

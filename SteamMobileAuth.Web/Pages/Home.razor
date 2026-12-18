@@ -11,6 +11,7 @@
         <span class="title">Steam 令牌</span>
         @if (Unlocked)
         {
+            <button class="ghost small top-add" @onclick="OpenAdd">+ 添加账号</button>
             <span class="sync @(UsingServerTime ? "ok" : "warn")" title="时间来源">
                 @(UsingServerTime ? "已校时" : "本机时间")
             </span>
@@ -57,7 +58,7 @@
         <section class="list">
             @if (Accounts.Count == 0)
             {
-                <p class="hint center">还没有账号，点下面的按钮添加。</p>
+                <p class="hint center">还没有账号，点右上角「+ 添加账号」添加。</p>
             }
             @for (int i = 0; i < Accounts.Count; i++)
             {
@@ -112,7 +113,7 @@
                         </div>
                     }
                     <div class="code-row">
-                        <span class="code">@FormatCode(code)</span>
+                        <span class="code">@(code)</span>
                         <button class="icon-btn copy-btn @(CopiedAccount == a ? "copied" : "")" @onclick="() => CopyCode(a)"
                                 title="@(CopiedAccount == a ? "已复制" : "复制验证码")" aria-label="复制验证码">
                             @if (CopiedAccount == a)
@@ -177,33 +178,32 @@
             </section>
         }
 
-        @if (!ShowAdd && ConfAccount is null)
-        {
-            <button class="fixed-add" @onclick="() => { ShowAdd = true; Error = null; }">+ 添加账号</button>
         }
-        else if (ShowAdd && ConfAccount is null)
-        {
-            <section class="card">
-                <h2>添加账号</h2>
-                <label class="file-pick">
-                    <span class="hint">从 maFiles 选择 .maFile 文件（可多选批量导入；加密的请同时选中 manifest.json）</span>
-                    <!-- no accept: iOS Files greys out unknown extensions like .maFile; selection is validated by content instead -->
-                    <InputFile OnChange="OnFilesSelected" multiple />
-                </label>
-                <p class="hint">或手动粘贴：</p>
-                <textarea rows="4" @bind="MaFileText" placeholder='粘贴 .maFile 内容，或只填 shared_secret 并填写账号名'></textarea>
-                <input @bind="ManualName" placeholder="账号名（可选，粘贴 maFile 时自动读取）" />
-                <input @bind="ManualSecret" placeholder="shared_secret（Base64，可选）" />
-                <input @bind="ManualNote" placeholder="备注（可选，方便区分多账号）" maxlength="60" />
-                @if (Error is not null) { <p class="error">@Error</p> }
-                <div class="row">
-                    <button @onclick="AddAccount" disabled="@Busy">保存</button>
-                    <button class="ghost" @onclick="CancelAdd">取消</button>
-                </div>
-            </section>
-        }
-    }
 </div>
+
+@if (ShowAdd)
+{
+    <div class="modal-backdrop" @onclick="CancelAdd">
+        <div class="card modal add-modal" @onclick:stopPropagation="true">
+            <h2>添加账号</h2>
+            <label class="file-pick">
+                <span class="hint">从 maFiles 选择 .maFile 或 .zip 文件（可多选；zip 内可包含 .maFile 和 manifest.json，加密 zip 会提示输入密码；加密的 maFile 请同时选中 manifest.json）</span>
+                <!-- no accept: iOS Files greys out unknown extensions like .maFile; selection is validated by content instead -->
+                <InputFile OnChange="OnFilesSelected" multiple />
+            </label>
+            <p class="hint">或手动粘贴：</p>
+            <textarea rows="4" @bind="MaFileText" placeholder='粘贴 .maFile 内容，或只填 shared_secret 并填写账号名'></textarea>
+            <input @bind="ManualName" placeholder="账号名（可选，粘贴 maFile 时自动读取）" />
+            <input @bind="ManualSecret" placeholder="shared_secret（Base64，可选）" />
+            <input @bind="ManualNote" placeholder="备注（可选，方便区分多账号）" maxlength="60" />
+            @if (Error is not null) { <p class="error">@Error</p> }
+            <div class="row">
+                <button @onclick="AddAccount" disabled="@Busy">保存</button>
+                <button class="ghost" @onclick="CancelAdd">取消</button>
+            </div>
+        </div>
+    </div>
+}
 
 @if (ShowImportPassword)
 {
@@ -223,6 +223,29 @@
             <div class="row">
                 <button @onclick="ConfirmEncryptedImport" disabled="@ImportBusy">@(ImportBusy ? "解密中…" : "解密并导入")</button>
                 <button class="ghost" @onclick="CancelEncryptedImport" disabled="@ImportBusy">取消</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ShowZipPassword)
+{
+    <div class="modal-backdrop">
+        <div class="card modal">
+            <h2>输入压缩包密码</h2>
+            @if (PendingEncryptedZips.Count == 1)
+            {
+                <p class="hint">@PendingEncryptedZips[0].FileName 是加密的 zip 压缩包，请输入解压密码，会自动读取其中的 .maFile 和 manifest.json。</p>
+            }
+            else
+            {
+                <p class="hint">已选 @PendingEncryptedZips.Count 个加密的 zip 压缩包，请输入压缩包密码。</p>
+            }
+            <input type="password" @bind="ZipPassword" @onkeydown="OnZipPasswordKey" placeholder="压缩包密码" autocomplete="off" />
+            @if (ZipPasswordError is not null) { <p class="error">@ZipPasswordError</p> }
+            <div class="row">
+                <button @onclick="ConfirmZipPassword" disabled="@ZipBusy">@(ZipBusy ? "解压中…" : "解压并继续")</button>
+                <button class="ghost" @onclick="CancelZipImport" disabled="@ZipBusy">取消</button>
             </div>
         </div>
     </div>
@@ -268,6 +291,22 @@
 
     private sealed record PendingEncryptedFile(string FileName, string Salt, string Iv, string Content);
 
+    private sealed class ImportBatch
+    {
+        public List<string> Manifests = new();
+        public List<(string FileName, string Content)> MaFiles = new();
+        public List<string> Failures = new();
+    }
+
+    private sealed record ZipReadResult(bool NeedsPassword, bool WrongPassword, string? Error, List<(string FileName, byte[] Data)> Entries);
+
+    private bool ShowZipPassword;
+    private string ZipPassword = "";
+    private string? ZipPasswordError;
+    private bool ZipBusy;
+    private List<(string FileName, byte[] Data)> PendingEncryptedZips = new();
+    private ImportBatch? StagedZipBatch;
+
     private CancellationTokenSource? _cts;
 
     protected override async Task OnInitializedAsync()
@@ -288,8 +327,12 @@
 
     private long Now() => DateTimeOffset.UtcNow.ToUnixTimeSeconds() + OffsetSeconds;
 
-    private static string FormatCode(string code) =>
-        code.Length == 5 ? code[..3] + " " + code[3..] : code;
+    private void OpenAdd()
+    {
+        CloseConfirmations();
+        Error = null;
+        ShowAdd = true;
+    }
 
     private void OnUnlockKey(KeyboardEventArgs e)
     {
@@ -364,6 +407,7 @@
         CopiedAccount = null;
         CloseConfirmations();
         ClearPendingImport();
+        ClearPendingZipImport();
         State = UiState.Locked;
     }
 
@@ -382,101 +426,377 @@
         Notice = null;
         try
         {
-            const int maxSize = 4 * 1024 * 1024;
-            string? manifestJson = null;
-            var maFiles = new List<(string Name, string Content)>();
+            const int maxSize = 16 * 1024 * 1024;
+            var batch = new ImportBatch();
+            var zipInputs = new List<(string FileName, byte[] Data)>();
 
             foreach (var file in e.GetMultipleFiles(100))
             {
-                if (file.Size > maxSize) throw new InvalidOperationException($"文件 {file.Name} 过大（超过 4MB）。");
+                if (file.Size > maxSize) throw new InvalidOperationException($"文件 {file.Name} 过大（超过 16MB）。");
                 await using var stream = file.OpenReadStream(maxSize);
-                using var reader = new StreamReader(stream);
-                string text = await reader.ReadToEndAsync();
+                using var ms = new MemoryStream();
+                await stream.CopyToAsync(ms);
+                byte[] bytes = ms.ToArray();
 
-                bool isManifest = file.Name.Equals("manifest.json", StringComparison.OrdinalIgnoreCase) ||
-                                  (file.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && text.Contains("\"entries\""));
-                if (isManifest)
+                if (IsZipFile(file.Name, bytes))
                 {
-                    manifestJson = text;
+                    zipInputs.Add((file.Name, bytes));
+                    continue;
                 }
-                else if (file.Name.EndsWith(".mafile", StringComparison.OrdinalIgnoreCase) ||
-                         text.TrimStart().StartsWith("{") || MaFile.LooksEncrypted(text))
-                {
-                    maFiles.Add((file.Name, text));
-                }
+
+                string text = DecodeUtf8(bytes);
+                if (IsManifestFile(file.Name, text)) batch.Manifests.Add(text);
+                else if (IsMaFileCandidate(file.Name, text)) batch.MaFiles.Add((file.Name, text));
             }
 
-            if (maFiles.Count == 0)
+            if (zipInputs.Count == 0 && batch.MaFiles.Count == 0)
             {
-                Error = "请选择 .maFile 文件（加密的请同时选择同目录下的 manifest.json）。";
+                Error = "请选择 .maFile 或 .zip 文件（加密的 maFile 请同时选择同目录下的 manifest.json）。";
                 return;
             }
 
-            int imported = 0;
-            var failures = new List<string>();
-            var plainFiles = maFiles.Where(f => !MaFile.LooksEncrypted(f.Content)).ToList();
-            var encryptedFiles = maFiles.Where(f => MaFile.LooksEncrypted(f.Content)).ToList();
-
-            foreach (var (name, content) in plainFiles)
+            var encryptedZips = new List<(string FileName, byte[] Data)>();
+            foreach (var z in zipInputs)
             {
-                try
-                {
-                    await ImportAccount(MaFile.Parse(content));
-                    imported++;
-                }
-                catch (Exception ex)
-                {
-                    failures.Add($"{name}（{ex.Message}）");
-                }
+                var res = await ReadZipAsync(z.Data, null);
+                if (res.NeedsPassword) { encryptedZips.Add(z); continue; }
+                if (res.Error is not null) { batch.Failures.Add($"{z.FileName}（{res.Error}）"); continue; }
+                MergeZipEntries(z.FileName, res.Entries, batch);
             }
 
-            if (encryptedFiles.Count == 0)
+            if (encryptedZips.Count > 0)
             {
-                if (imported > 1 || failures.Count > 0) Notice = BuildNotice(imported, failures);
+                PendingEncryptedZips = encryptedZips;
+                StagedZipBatch = batch;
+                ZipPassword = "";
+                ZipPasswordError = null;
+                ZipBusy = false;
+                ShowZipPassword = true;
                 return;
             }
 
-            if (manifestJson is null)
-            {
-                if (imported > 0 || failures.Count > 0)
-                    Notice = BuildNotice(imported, failures) + $"（{encryptedFiles.Count} 个加密文件未导入：缺少 manifest.json）";
-                else if (encryptedFiles.Count == 1)
-                    Error = "该 maFile 已加密，请同时选择 maFiles 文件夹里的 manifest.json（用于读取 salt/iv）。";
-                else
-                    Error = "选中的 maFile 已加密，请同时选择 maFiles 文件夹里的 manifest.json（用于读取 salt/iv）。";
-                return;
-            }
-
-            var entries = MaFile.ParseManifest(manifestJson);
-            var pending = new List<PendingEncryptedFile>();
-            foreach (var (name, content) in encryptedFiles)
-            {
-                var entry = entries.FirstOrDefault(x => string.Equals(x.Filename, name, StringComparison.OrdinalIgnoreCase) &&
-                                                        !string.IsNullOrEmpty(x.Salt) && !string.IsNullOrEmpty(x.Iv));
-                if (entry is null)
-                    failures.Add($"{name}（manifest.json 中没有对应加密条目）");
-                else
-                    pending.Add(new PendingEncryptedFile(name, entry.Salt, entry.Iv, content));
-            }
-
-            if (pending.Count == 0)
-            {
-                if (imported > 0 || failures.Count > 0) Notice = BuildNotice(imported, failures);
-                else Error = "manifest.json 中找不到所选 maFile 的加密条目，无法解密。";
-                return;
-            }
-
-            PendingEncryptedFiles = pending;
-            PendingImportedCount = imported;
-            PendingFailures = failures;
-            ImportPassword = "";
-            ImportPasswordError = null;
-            ShowImportPassword = true;
+            await HandleMaFileBatch(batch);
         }
         catch (Exception ex)
         {
             Error = ex.Message;
         }
+    }
+
+    private static string DecodeUtf8(byte[] bytes)
+    {
+        string s = System.Text.Encoding.UTF8.GetString(bytes);
+        return s.Length > 0 && s[0] == '\uFEFF' ? s[1..] : s;
+    }
+
+    private static bool IsZipFile(string fileName, byte[] bytes) =>
+        fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
+        (bytes.Length >= 4 && bytes[0] == 0x50 && bytes[1] == 0x4B &&
+         (bytes[2] == 0x03 || bytes[2] == 0x05 || bytes[2] == 0x07));
+
+    private static bool IsManifestFile(string fileName, string text) =>
+        fileName.Equals("manifest.json", StringComparison.OrdinalIgnoreCase) ||
+        (fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && text.Contains("\"entries\""));
+
+    private static bool IsMaFileCandidate(string fileName, string text) =>
+        fileName.EndsWith(".mafile", StringComparison.OrdinalIgnoreCase) ||
+        text.TrimStart().StartsWith("{") || MaFile.LooksEncrypted(text);
+
+    private static void MergeZipEntries(string zipName, List<(string FileName, byte[] Data)> entries, ImportBatch batch)
+    {
+        bool found = false;
+        foreach (var (name, bytes) in entries)
+        {
+            string text = DecodeUtf8(bytes);
+            if (IsManifestFile(name, text))
+            {
+                batch.Manifests.Add(text);
+            }
+            else if (name.EndsWith(".mafile", StringComparison.OrdinalIgnoreCase) ||
+                     text.TrimStart().StartsWith("{"))
+            {
+                batch.MaFiles.Add((name, text));
+                found = true;
+            }
+        }
+        if (!found) batch.Failures.Add($"{zipName}（压缩包中没有 .maFile 文件）");
+    }
+
+    private async Task<ZipReadResult> ReadZipAsync(byte[] data, string? password)
+    {
+        var entries = new List<(string FileName, byte[] Data)>();
+        ICSharpCode.SharpZipLib.Zip.ZipFile? zf = null;
+        try
+        {
+            zf = new ICSharpCode.SharpZipLib.Zip.ZipFile(new MemoryStream(data));
+            var fileEntries = new List<ICSharpCode.SharpZipLib.Zip.ZipEntry>();
+            bool anyCrypted = false;
+            foreach (ICSharpCode.SharpZipLib.Zip.ZipEntry ze in zf)
+            {
+                if (!ze.IsFile) continue;
+                fileEntries.Add(ze);
+                if (ze.IsCrypted) anyCrypted = true;
+            }
+
+            if (anyCrypted && password is null)
+                return new ZipReadResult(true, false, null, entries);
+
+            if (anyCrypted) zf.Password = password;
+
+            long cdOffset = FindCentralDirectoryOffset(data);
+            int fileCount = 0;
+            const long maxEntrySize = 4 * 1024 * 1024;
+            for (int i = 0; i < fileEntries.Count; i++)
+            {
+                var ze = fileEntries[i];
+                string full = ze.Name.Replace('\\', '/');
+                if (full.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase)) continue;
+                int slash = full.LastIndexOf('/');
+                string name = slash >= 0 ? full[(slash + 1)..] : full;
+                if (name.Length == 0 || name.StartsWith('.')) continue;
+                if (ze.Size > maxEntrySize)
+                    return new ZipReadResult(false, false, $"压缩包内文件 {name} 过大（超过 4MB）", entries);
+                if (++fileCount > 300)
+                    return new ZipReadResult(false, false, "压缩包内文件过多", entries);
+
+                byte[] bytes;
+                if (ze.IsCrypted && ze.AESKeySize > 0)
+                {
+                    // SharpZipLib AES path needs Aes.Create(), unavailable in browser WASM: decrypt in WebCrypto, inflate here.
+                    long nextOffset = i + 1 < fileEntries.Count ? fileEntries[i + 1].Offset : cdOffset;
+                    byte[]? raw = GetRawZipEntry(data, ze, nextOffset);
+                    if (raw is null) return new ZipReadResult(false, false, $"{name} 无法读取加密数据", entries);
+                    string decB64;
+                    try
+                    {
+                        decB64 = await JS.InvokeAsync<string>("steamVault.decryptZipAes", password!, Convert.ToBase64String(raw), ze.AESKeySize);
+                    }
+                    catch (JSException ex)
+                    {
+                        bool badPwd = ex.Message.Contains("密码错误");
+                        return new ZipReadResult(false, badPwd, badPwd ? null : $"{name} 解密失败", entries);
+                    }
+                    bytes = DecompressZipEntry(Convert.FromBase64String(decB64), ze.CompressionMethod);
+                    if (ze.Size >= 0 && bytes.Length != ze.Size)
+                        return new ZipReadResult(false, true, null, entries);
+                }
+                else
+                {
+                    using var es = zf.GetInputStream(ze);
+                    using var ems = new MemoryStream();
+                    es.CopyTo(ems);
+                    bytes = ems.ToArray();
+
+                    if (ze.HasCrc)
+                    {
+                        var crc = new ICSharpCode.SharpZipLib.Checksum.Crc32();
+                        crc.Update(bytes);
+                        if (crc.Value != ze.Crc)
+                            return new ZipReadResult(false, password is not null, password is not null ? null : "压缩包数据校验失败", entries);
+                    }
+                }
+                entries.Add((name, bytes));
+            }
+            return new ZipReadResult(false, false, null, entries);
+        }
+        catch (Exception ex) when (password is not null)
+        {
+            if (ex is ICSharpCode.SharpZipLib.Zip.ZipException || ex is InvalidDataException || ex is IOException || ex is System.Security.Cryptography.CryptographicException || ex is PlatformNotSupportedException)
+                return new ZipReadResult(false, true, null, entries);
+            return new ZipReadResult(false, false, ex.Message, entries);
+        }
+        catch (Exception)
+        {
+            return new ZipReadResult(false, false, "不是有效的 zip 压缩包", entries);
+        }
+        finally
+        {
+            zf?.Close();
+        }
+    }
+
+    private static long FindCentralDirectoryOffset(byte[] data)
+    {
+        int min = Math.Max(0, data.Length - 65557);
+        for (int i = data.Length - 22; i >= min; i--)
+        {
+            if (data[i] == 0x50 && data[i + 1] == 0x4B && data[i + 2] == 0x05 && data[i + 3] == 0x06)
+            {
+                long cd = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(i + 16, 4));
+                if (cd > 0 && cd < data.Length) return cd;
+            }
+        }
+        return data.Length;
+    }
+
+    private static byte[]? GetRawZipEntry(byte[] zip, ICSharpCode.SharpZipLib.Zip.ZipEntry ze, long nextOffset)
+    {
+        long off = ze.Offset;
+        if (off < 0 || off + 30 > zip.Length) return null;
+        if (zip[off] != 0x50 || zip[off + 1] != 0x4B || zip[off + 2] != 0x03 || zip[off + 3] != 0x04) return null;
+        int nlen = zip[off + 26] | (zip[off + 27] << 8);
+        int elen = zip[off + 28] | (zip[off + 29] << 8);
+        long start = off + 30 + nlen + elen;
+        long len = ze.CompressedSize;
+        if (len <= 0 || start + len > zip.Length)
+        {
+            if (nextOffset <= start || nextOffset > zip.Length) return null;
+            len = nextOffset - start;
+        }
+        if (start + len > zip.Length) return null;
+        byte[] raw = new byte[len];
+        Array.Copy(zip, start, raw, 0, (int)len);
+        return raw;
+    }
+
+    private static byte[] DecompressZipEntry(byte[] compressed, ICSharpCode.SharpZipLib.Zip.CompressionMethod method)
+    {
+        if (method == ICSharpCode.SharpZipLib.Zip.CompressionMethod.Stored) return compressed;
+        var inflater = new ICSharpCode.SharpZipLib.Zip.Compression.Inflater(true);
+        inflater.SetInput(compressed);
+        using var outMs = new MemoryStream();
+        byte[] buf = new byte[8192];
+        while (!inflater.IsFinished)
+        {
+            int n = inflater.Inflate(buf);
+            if (n <= 0) break;
+            outMs.Write(buf, 0, n);
+            if (outMs.Length > 4 * 1024 * 1024) throw new InvalidDataException("解压后文件过大");
+        }
+        return outMs.ToArray();
+    }
+
+    private void OnZipPasswordKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") _ = ConfirmZipPassword();
+    }
+
+    private async Task ConfirmZipPassword()
+    {
+        ZipPasswordError = null;
+        if (string.IsNullOrEmpty(ZipPassword)) { ZipPasswordError = "请输入压缩包密码"; return; }
+        if (PendingEncryptedZips.Count == 0) { CancelZipImport(); return; }
+
+        ZipBusy = true;
+        try
+        {
+            var batch = StagedZipBatch ?? new ImportBatch();
+            int ok = 0, wrong = 0;
+            var attemptFailures = new List<string>();
+            foreach (var z in PendingEncryptedZips)
+            {
+                var res = await ReadZipAsync(z.Data, ZipPassword);
+                if (res.WrongPassword) { wrong++; attemptFailures.Add($"{z.FileName}（压缩包密码错误）"); continue; }
+                if (res.Error is not null) { attemptFailures.Add($"{z.FileName}（{res.Error}）"); continue; }
+                ok++;
+                MergeZipEntries(z.FileName, res.Entries, batch);
+            }
+
+            if (ok == 0 && wrong == PendingEncryptedZips.Count)
+            {
+                ZipPasswordError = "压缩包密码错误，请重试。";
+                return;
+            }
+
+            batch.Failures.AddRange(attemptFailures);
+            ClearPendingZipImport();
+            await HandleMaFileBatch(batch);
+        }
+        finally
+        {
+            ZipBusy = false;
+        }
+    }
+
+    private void CancelZipImport()
+    {
+        ClearPendingZipImport();
+    }
+
+    private void ClearPendingZipImport()
+    {
+        PendingEncryptedZips = new();
+        StagedZipBatch = null;
+        ShowZipPassword = false;
+        ZipPassword = "";
+        ZipPasswordError = null;
+    }
+
+    private async Task HandleMaFileBatch(ImportBatch batch)
+    {
+        if (batch.MaFiles.Count == 0)
+        {
+            if (batch.Failures.Count > 0) Notice = BuildNotice(0, batch.Failures);
+            else Error = "没有找到 .maFile 文件（加密的 maFile 请同时选择 manifest.json 或包含它们的 zip）。";
+            return;
+        }
+
+        int imported = 0;
+        var failures = batch.Failures;
+        var plainFiles = batch.MaFiles.Where(f => !MaFile.LooksEncrypted(f.Content)).ToList();
+        var encryptedFiles = batch.MaFiles.Where(f => MaFile.LooksEncrypted(f.Content)).ToList();
+
+        foreach (var (name, content) in plainFiles)
+        {
+            try
+            {
+                await ImportAccount(MaFile.Parse(content));
+                imported++;
+            }
+            catch (Exception ex)
+            {
+                failures.Add($"{name}（{ex.Message}）");
+            }
+        }
+
+        if (encryptedFiles.Count == 0)
+        {
+            if (imported > 1 || failures.Count > 0) Notice = BuildNotice(imported, failures);
+            return;
+        }
+
+        if (batch.Manifests.Count == 0)
+        {
+            if (imported > 0 || failures.Count > 0)
+                Notice = BuildNotice(imported, failures) + $"（{encryptedFiles.Count} 个加密文件未导入：缺少 manifest.json）";
+            else if (encryptedFiles.Count == 1)
+                Error = "该 maFile 已加密，请同时选择 maFiles 文件夹里的 manifest.json（用于读取 salt/iv）。";
+            else
+                Error = "选中的 maFile 已加密，请同时选择 maFiles 文件夹里的 manifest.json（用于读取 salt/iv）。";
+            return;
+        }
+
+        var entries = new List<MaFileManifestEntry>();
+        foreach (var mj in batch.Manifests)
+        {
+            try { entries.AddRange(MaFile.ParseManifest(mj)); }
+            catch (Exception ex) { failures.Add($"manifest.json 解析失败（{ex.Message}）"); }
+        }
+
+        var pending = new List<PendingEncryptedFile>();
+        foreach (var (name, content) in encryptedFiles)
+        {
+            var entry = entries.FirstOrDefault(x => string.Equals(x.Filename, name, StringComparison.OrdinalIgnoreCase) &&
+                                                    !string.IsNullOrEmpty(x.Salt) && !string.IsNullOrEmpty(x.Iv));
+            if (entry is null)
+                failures.Add($"{name}（manifest.json 中没有对应加密条目）");
+            else
+                pending.Add(new PendingEncryptedFile(name, entry.Salt, entry.Iv, content));
+        }
+
+        if (pending.Count == 0)
+        {
+            if (imported > 0 || failures.Count > 0) Notice = BuildNotice(imported, failures);
+            else Error = "manifest.json 中找不到所选 maFile 的加密条目，无法解密。";
+            return;
+        }
+
+        PendingEncryptedFiles = pending;
+        PendingImportedCount = imported;
+        PendingFailures = failures;
+        ImportPassword = "";
+        ImportPasswordError = null;
+        ShowImportPassword = true;
     }
 
     private static string BuildNotice(int imported, List<string> failures)
