@@ -10,6 +10,12 @@
 
 > ⚠️ 本项目是非官方工具，仅用于管理你自己拥有的 Steam 账号。请勿分享你的 `.maFile`、`shared_secret`、`identity_secret` 或保险库密码。
 
+> **免责声明：本项目为社区志愿者维护的非官方项目，与 Valve / Steam 没有任何关联，也不提供任何形式的官方支持。你使用本软件的风险完全由自己承担，并自行负责做好备份与防止设备、浏览器、保险库密码或自建服务器被未授权访问。作者不对因使用本软件导致的账号受限、登录会话被劫持、数据或令牌丢失承担任何责任。使用本软件前请确认你了解相关风险。**
+
+> **重要提醒：请始终备份你的原始 `maFile` / SDA 数据，并妥善保存 Steam 令牌撤销码（Revocation Code）或备份码。如果忘记保险库密码、清空浏览器站点数据、丢失设备且没有备份或撤销码，可能导致无法登录或无法移除令牌。**
+
+> **风险提示：在浏览器中保存 TOTP 令牌、允许扫码登录和使用非官方接口本身会扩大攻击面（例如设备被入侵、浏览器扩展、误扫钓鱼二维码或自建服务器被攻陷时，账号可能被完全接管）。如果你可以使用 Steam 官方手机 App，请优先使用官方方案；本项目仅适用于你明确了解风险并自行承担后果的场景。**
+
 ### 功能
 
 - **Steam 令牌 5 位码**：30 秒步长，算法与原版 SDA 完全一致
@@ -159,6 +165,12 @@ $env:URLS="http://127.0.0.1:5203"
 A port of the core features of [Steam Desktop Authenticator (SDA)](https://github.com/JustArchiNET/SteamDesktopAuthenticator) to a **cross-platform PWA (Blazor WebAssembly) + a thin relay backend**. Deploy it from Windows and use any iPhone / Android browser (or install it to the home screen) to generate Steam Guard codes and handle trade confirmations — no Mac required.
 
 > ⚠️ This is an unofficial tool, intended only for managing Steam accounts that you own. Never share your `.maFile`, `shared_secret`, `identity_secret`, or vault passphrase.
+
+> **DISCLAIMER: This project is maintained by community volunteers, is not affiliated with Valve / Steam in any way, and comes with no official support. You use this software entirely at your own risk and are responsible for making backups and preventing unauthorized access to your device, browser, vault passphrase, and self-hosted server. The authors accept no liability for account restrictions, hijacked login sessions, or lost data or tokens resulting from use of this software. Do not use it unless you understand and accept these risks.**
+
+> **REMEMBER: Always keep backups of your original `maFile` / SDA data and store your Steam revocation code or backup codes somewhere safe. If you forget your vault passphrase, clear browser site data, or lose your device without a backup or revocation code, you may be unable to sign in or remove the authenticator.**
+
+> **WARNING: Storing TOTP tokens in a browser, approving QR sign-ins, and using unofficial endpoints increase your attack surface (a compromised device, malicious browser extension, phishing QR code, or compromised self-hosted server can take over your account). Prefer the official Steam mobile app if you can use it; this project is only for scenarios where you understand and accept the risk.**
 
 ### Features
 
