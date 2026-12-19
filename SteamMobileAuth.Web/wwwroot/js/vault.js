@@ -432,6 +432,24 @@ window.steamVault = {
     else localStorage.removeItem("steamProxyUrl.v1");
   },
 
+  loadLang() {
+    const saved = localStorage.getItem("steamVault.lang");
+    if (["zh", "en", "ja", "ko"].includes(saved)) return saved;
+    const nav = (navigator.language || "en").toLowerCase();
+    if (nav.startsWith("zh")) return "zh";
+    if (nav.startsWith("ja")) return "ja";
+    if (nav.startsWith("ko")) return "ko";
+    return "en";
+  },
+  saveLang(lang) {
+    const v = ["zh", "en", "ja", "ko"].includes(lang) ? lang : "zh";
+    localStorage.setItem("steamVault.lang", v);
+    document.documentElement.lang = v === "zh" ? "zh-CN" : v;
+  },
+  applyLang(lang) {
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : lang;
+  },
+
   // WinZip AES (AE-1/AE-2) encrypted zip entry: PBKDF2-HMAC-SHA1(1000) + AES-CTR (little-endian counter) + HMAC-SHA1.
   // SharpZipLib's AES path needs Aes.Create(), which is unavailable in browser WASM, so it runs in WebCrypto here.
   // rawB64 is [salt][2-byte verifier][ciphertext][10-byte auth code]; returns base64 of decrypted (still compressed) bytes.

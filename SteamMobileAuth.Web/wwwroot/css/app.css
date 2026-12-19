@@ -44,17 +44,33 @@ html, body {
 
 .topbar {
     display: flex;
-    align-items: center;
-    gap: 10px;
+    flex-direction: column;
+    gap: 6px;
     padding: 6px 2px 14px;
 }
-.topbar .title { font-size: 18px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar-main {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+}
+.topbar-main .title { font-size: 18px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .top-add { flex-shrink: 0; white-space: nowrap; }
+.refresh-btn { flex-shrink: 0; }
+.topbar-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
+}
+.sys-time { display: inline-flex; align-items: center; gap: 6px; }
+.sys-time .clock { color: var(--text); font-variant-numeric: tabular-nums; font-family: ui-monospace, "SF Mono", Consolas, monospace; }
 .add-menu-wrap { position: relative; flex-shrink: 0; }
 .add-menu-backdrop { position: fixed; inset: 0; z-index: 49; }
 .add-menu {
     position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + 55px);
+    top: calc(env(safe-area-inset-top, 0px) + 102px);
     right: max(14px, calc((100vw - 520px) / 2 + 14px));
     width: min(260px, calc(100vw - 28px));
     z-index: 50;
@@ -98,6 +114,20 @@ html, body {
     gap: 10px;
 }
 .card h2 { margin: 0 0 2px; font-size: 17px; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.card-head h2 { margin: 0; }
+.lang-pick { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.lang-label { font-size: 12px; color: var(--muted); white-space: nowrap; }
+select.lang-select {
+    width: auto;
+    flex-shrink: 0;
+    padding: 4px 8px;
+    font-size: 12px;
+    border-radius: 6px;
+    border: 1px solid #2a3f55;
+    background: var(--bg);
+    color: var(--text);
+}
 
 input, textarea, select {
     width: 100%;

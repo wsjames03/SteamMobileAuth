@@ -177,13 +177,28 @@ curl -s http://127.0.0.1:5203/api/health   # {"ok":true}
 ```
 
 - 不设 `PROXY_URL`；服务器端直连 Steam 不通时，在 Web 登录页「转发代理」填写服务器可用代理
-- 更新部署：
+- 更新部署（推荐整包 zip，避免 scp 逐个拷贝大量小文件）：
 
 ```powershell
-ssh myserver "systemctl stop steammobileauth; rm -rf /opt/steammobileauth/*"
-scp -r d:\Apps\SteamMobileAuth\..\out-linux-fd\* myserver:/opt/steammobileauth/
-ssh myserver "chmod 755 /opt/steammobileauth; chmod +x /opt/steammobileauth/SteamMobileAuth.Server; chmod -R a+rX /opt/steammobileauth; systemctl start steammobileauth; sleep 2; curl -s http://127.0.0.1:5203/api/health"
+# 本机 PowerShell：打包成单个 zip（Windows 11 自带 tar.exe，zip 条目使用 / 分隔，Linux unzip 兼容）
+Remove-Item -Force d:\Apps\out-linux-fd.zip -ErrorAction SilentlyContinue
+tar.exe -a -cf d:\Apps\out-linux-fd.zip -C d:\Apps\out-linux-fd .
+
+# 上传到服务器临时目录
+scp d:\Apps\out-linux-fd.zip myserver:/tmp/steammobileauth.zip
+
+# 服务器解压到新目录 → 停服务 → 替换旧目录 → 启动 → 健康检查 → 清理旧目录和 zip
+ssh myserver "set -e; systemctl stop steammobileauth; rm -rf /opt/steammobileauth.new /opt/steammobileauth.old; mkdir -p /opt/steammobileauth.new; unzip -q -o /tmp/steammobileauth.zip -d /opt/steammobileauth.new; chmod 755 /opt/steammobileauth.new; chmod +x /opt/steammobileauth.new/SteamMobileAuth.Server; chmod -R a+rX /opt/steammobileauth.new; mv /opt/steammobileauth /opt/steammobileauth.old; mv /opt/steammobileauth.new /opt/steammobileauth; systemctl start steammobileauth; sleep 2; curl -fsS http://127.0.0.1:5203/api/health; systemctl is-active steammobileauth; rm -rf /opt/steammobileauth.old; rm -f /tmp/steammobileauth.zip"
 ```
+
+健康检查失败时脚本会提前中止并保留 `/opt/steammobileauth.old` 和临时 zip；回滚命令：
+
+```powershell
+ssh myserver "systemctl stop steammobileauth; rm -rf /opt/steammobileauth; mv /opt/steammobileauth.old /opt/steammobileauth; systemctl start steammobileauth; sleep 2; curl -s http://127.0.0.1:5203/api/health"
+ssh myserver "rm -f /tmp/steammobileauth.zip"
+```
+
+- 首次部署或没有 `unzip` 时先 `apt-get install -y unzip`
 
 ### 4.4 DuckDNS 域名
 

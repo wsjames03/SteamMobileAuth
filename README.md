@@ -22,7 +22,8 @@
 - **Steam 扫码登录**：带有效 Session 的 Steam 账号卡片验证码旁有扫码图标，扫电脑端 Steam 登录二维码（`https://s.team/q/...`，摄像头扫码或上传图片）后读取请求信息，弹窗显示 IP、位置、平台、设备名称、登录历史及风险提示，可确认或拒绝登录；需 maFile 含 `shared_secret`、`SteamID` 与有效 Session
 - **版本时间与重置**：解锁页底部显示当前构建的更新时间，方便确认 PWA 是否已更新；「忘记密码？重置保险库」会先警告，需等待 10 秒倒计时结束才能确认重置（清空本机保险库后重新导入）
 - **代理设置**：登录页可填转发代理地址，按请求经后端转发；留空则服务器直连
-- **Steam 校时**：优先通过后端校时，失败回退本机时间
+- **Steam 校时与顶部状态栏**：优先通过后端校时，失败回退本机时间；标题与「+ 添加账号」之间有刷新校时按钮，第二行实时显示当前系统时间（时:分:秒）和「已校准 / 未校准」状态
+- **多语言界面**：支持简体中文、English、日本語、한국어；设置密码页和解锁页提供带「语言 / Language」标签的语言下拉框，选择结果保存在本地并在下次打开时生效，首次打开按浏览器语言自动选择；Core/JS 错误消息也会按界面语言显示（README 仅维护中英双语）
 - **PWA**：可添加到主屏幕、离线缓存静态资源、新版发布后自动更新
 
 ### 技术栈与结构
@@ -75,20 +76,22 @@ $env:URLS="http://127.0.0.1:5203"
 - 服务器只需安装 **ASP.NET Core Runtime 8.0**，发布用框架依赖包（约 16 MB）：
   `dotnet publish SteamMobileAuth.Server -c Release -r linux-x64 --self-contained false -o out-linux-fd`
 - 服务器直连 Steam 不通时，在 Web 登录页「转发代理」填写服务器可用的 HTTP 代理即可
+- 推荐整包发布而不是逐个拷贝大量小文件：本机把 `out-linux-fd` 打成 zip（如 Windows 自带 `tar.exe -a -cf out-linux-fd.zip -C out-linux-fd .`），`scp` 到服务器 `/tmp`，再在服务器解压到新目录、停服务、替换旧目录、启动并做 `/api/health` 校验；校验成功后删除旧目录和临时 zip，失败则保留旧目录用于回滚（服务器需有 `unzip`）。完整命令示例见 [docs/DEPLOY_TUTORIAL.md](docs/DEPLOY_TUTORIAL.md) 或部署教程
 
 ### 使用方法简介
 
-1. 首次打开设置保险库密码（至少 6 位）。忘记密码无法恢复；解锁后可在页面底部「解锁方式」设置或关闭 Passkey 解锁（本机测试请用 `http://localhost:5203` 而非 `127.0.0.1`，WebAuthn 不接受 IP）。解锁页底部显示当前构建的最后更新时间，方便检查 PWA 是否已更新；忘记密码时可点「忘记密码？重置保险库」，阅读警告并等待 10 秒倒计时结束后确认重置。
-2. 点右上角「+ 添加账号」打开二级菜单：
+1. 首次打开设置保险库密码（至少 6 位）。忘记密码无法恢复；解锁后可在页面底部「解锁方式」设置或关闭 Passkey 解锁（本机测试请用 `http://localhost:5203` 而非 `127.0.0.1`，WebAuthn 不接受 IP）。设置密码页和解锁页可切换界面语言（中文 / English / 日本語 / 한국어）。解锁页底部显示当前构建的最后更新时间，方便检查 PWA 是否已更新；忘记密码时可点「忘记密码？重置保险库」，阅读警告并等待 10 秒倒计时结束后确认重置。
+2. 解锁后顶部第一行标题与「+ 添加账号」之间有刷新按钮，用于重新向 Steam 校准时间；第二行显示实时系统时间与「已校准 / 未校准」状态。
+3. 点右上角「+ 添加账号」打开二级菜单：
    - **扫码输入**：直接打开扫码弹窗（摄像头扫码，或点「上传二维码图片」）；支持 Steam 令牌与通用 TOTP 的 `otpauth://` 二维码及 maFile JSON
    - **手动输入 TOTP**：默认选择「通用 TOTP（6-8 位）」，可设置位数（6/7/8）、周期（默认 30 秒）与算法（SHA1/SHA256/SHA512）；也可在类型下拉中切换为「Steam 令牌（5 位，Base64 shared_secret）」
    - **来自 maFile**：选择 `.maFile` / `lock.json` / `.zip` 文件（可多选；zip 内可包含 `.maFile`、`manifest.json`、`lock.json`，支持 ZipCrypto / AES-256 加密 zip，会提示输入压缩包密码；加密的 maFile 请同时选中同目录的 `manifest.json`），或直接粘贴 `.maFile` 内容；有 SDA 桌面端 `lock.json` 时，输入恢复密钥（`SDA-RECOVERY-1-…`）和静态密码（如果设置了口令保护）或旧版解锁密码，也可以点「摄像头扫码」扫描桌面端显示的恢复密钥二维码，或「上传二维码图片」识别已保存的二维码图片
-3. 账号卡片上：
+4. 账号卡片上：
    - 眼睛图标：隐藏/显示用户名（隐藏后有备注则放大显示备注）
    - 复制图标：复制验证码（不含空格）到剪贴板
    - 扫码图标（仅含 Session 的 Steam 账号）：扫描电脑端 Steam 登录二维码或上传二维码图片，核对 IP / 位置 / 平台 / 设备名称 / 登录历史与风险提示后「确认登录」或「拒绝登录」
    - 备注 / 交易确认（弹窗显示）/ 删除（有二次确认），右下角上下箭头调整顺序；TOTP 账号显示 `TOTP` 标签并按自身周期显示倒计时
-4. 换浏览器/清空站点数据/换域名 = 新 origin，保险库为空，需要重新导入。
+5. 换浏览器/清空站点数据/换域名 = 新 origin，保险库为空，需要重新导入。
 
 ### 已知限制
 
@@ -111,15 +114,19 @@ $env:URLS="http://127.0.0.1:5203"
    - 即使启用了 Passkey，密码派生的 KEK 仍包裹同一 DEK，弱密码仍可能被离线爆破。请使用强且唯一的密码，并开启系统锁屏；不用时点「锁定」，不要把已解锁页面留在共享设备上。
 3. **明文 maFile 残留**
    - 明文 `.maFile` 含有 `shared_secret`、`identity_secret` 和长期 `RefreshToken`，拿到文件即可生成令牌并换取新的 AccessToken。测试/导出后请删除或移入加密存储，不要留在下载目录、云盘、聊天记录或截图中。
-4. **公网服务器与转发**
+4. **公网服务器、转发与部署**
    - 应用页面部署在公网时，保险库只存在于各自浏览器的本地存储，服务器上没有账号数据；但请确保 HTTPS 证书有效、SSH 仅密钥登录、只开放必要端口（如 22/443）、系统和运行时及时更新，并避免在服务端开启记录请求体的调试日志。若配置了转发代理，确保代理可信，不要使用公共或来源不明的代理。
+   - **扫码登录会经过你部署的服务器**：读取登录请求信息（`GetAuthSessionInfo`）、确认/拒绝登录（`UpdateAuthSessionWithMobileConfirmation`）以及时间校准都会经同源 `POST /api/relay` 转发到 Steam。扫码请求在传输过程中包含账号的 `access_token`（URL 查询参数）和确认签名；服务端只在内存中转发、不落盘、不记录请求体，但服务器管理员或被攻陷的服务器在请求瞬间可以看到这些信息。请把自己部署的服务器视为可信基础设施；浏览器无法直连 Steam（跨域与网络限制），因此不希望经过服务器时只能改用自己完全信任的自建环境。
    - `/api/relay` 只白名单转发必要的 Steam 接口；服务器不校验调用者身份，但调用这些接口需要本人的 token，风险有限。
+   - **ZIP 整包部署**：上传的 zip 只包含公开的程序集和前端静态资源，不含保险库或账号数据；解压到新目录后停服务替换，健康检查成功才删除旧目录和 `/tmp` 临时 zip，失败会提前中止并保留旧目录用于回滚。部署期间服务会短暂中断；若服务器为多用户主机，注意 `/tmp` 下临时 zip 的读取权限并确认部署后已清理。
 5. **非官方接口的稳定性与账号风控**
    - 扫码登录与交易确认使用 Steam 移动端同款非公开接口（与 SDA 同类），并非官方文档 API：Steam 以后可能调整协议导致功能失效；正常个人使用频率与官方 App 接近，触发风控的概率很低，但无法保证 100% 无风险。请勿脚本化批量批准、轮询或高频调用。
 6. **数据丢失**
    - 保险库仅保存在当前浏览器 `localStorage`；清空站点数据、换浏览器/域名或重置保险库都会丢失本机账号列表，服务器没有备份。请保留原始 maFile / SDA 备份（建议加密离线保存）；`RefreshToken` 过期或被吊销后需在 SDA 中重新登录并导出 maFile 再导入。
 7. **其他细节**
    - 确认弹窗不会自动过期，但 Steam 登录请求几分钟内失效，过期后确认会报错，重新扫码即可。
+   - 顶部「未校准」表示未能从 Steam 获取时间偏移，此时使用本机系统时间生成验证码；本机时钟漂移可能导致验证码被拒绝，可点刷新按钮重试或检查网络/代理/系统时间。
+   - 多语言仅影响界面与错误提示的显示，不改变加密、保险库或转发逻辑；新增文案若尚未翻译会回退显示原文或 key，升级后请核对主要文案。
    - 避免同时在多个标签页打开本应用操作，保险库保存可能互相覆盖。
    - 不要使用来源不明的浏览器扩展或公共电脑；收藏正确域名，警惕相似域名钓鱼。
    - 若怀疑误批准了登录：立刻在 Steam 修改密码并选择「登出所有设备」，检查近期登录记录，必要时重新生成令牌。
@@ -165,7 +172,8 @@ A port of the core features of [Steam Desktop Authenticator (SDA)](https://githu
 - **Steam QR sign-in**: Steam accounts with a valid Session show a scan icon next to the code; scan the desktop Steam login QR code (`https://s.team/q/...`, via camera or image upload) to load the request info, then review IP, location, platform, device name, login history and risk warnings in a modal and approve or deny. Requires a maFile with `shared_secret`, `SteamID` and a valid Session
 - **Build time & reset**: the unlock screen shows the loaded build's update time so you can tell whether the PWA has updated; "忘记密码？重置保险库" (forgot password? reset vault) shows a warning and only enables confirmation after a 10-second countdown (wipes the local vault so you can re-import)
 - **Proxy setting**: enter a relay proxy on the login screen; used per request by the backend; leave empty for direct connection
-- **Steam time sync**: syncs via the backend first, falls back to local time
+- **Steam time sync & header status**: syncs via the backend first, falls back to local time; a refresh button sits between the title and "+ Add Account" to re-sync time, and a second header row shows the live system time (HH:mm:ss) plus a "Calibrated / Not calibrated" status
+- **Multi-language UI**: 简体中文, English, 日本語 and 한국어 are supported; the setup-password and unlock screens provide a language dropdown with a "Language / 语言 / 言語 / 언어" label, the choice is saved locally and reused next time, and first launch auto-detects the browser language. Core/JS error messages are translated as well (this README is maintained in Chinese and English only)
 - **PWA**: installable to home screen, offline-cached static assets, auto-updates after a new release
 
 ### Tech Stack & Layout
@@ -218,20 +226,22 @@ Key points:
 - The server only needs **ASP.NET Core Runtime 8.0** when using the framework-dependent build (~16 MB):
   `dotnet publish SteamMobileAuth.Server -c Release -r linux-x64 --self-contained false -o out-linux-fd`
 - If the server cannot reach Steam directly, enter an HTTP proxy reachable from the server in the 「转发代理」 (relay proxy) field on the login screen
+- Prefer shipping one archive instead of copying many small files: zip `out-linux-fd` locally (e.g. Windows built-in `tar.exe -a -cf out-linux-fd.zip -C out-linux-fd .`), `scp` the single zip to the server `/tmp`, then on the server extract it to a new directory, stop the service, swap in the new directory, start it, and verify `/api/health`; on success remove the old directory and temp zip, on failure stop early and keep the old directory for rollback (requires `unzip` on the server). See [docs/DEPLOY_TUTORIAL.md](docs/DEPLOY_TUTORIAL.md) or the deployment tutorial for full commands
 
 ### Usage Overview
 
-1. On first launch, set a vault passphrase (at least 6 characters). It cannot be recovered if forgotten; once unlocked, you can enable or remove Passkey unlock under "解锁方式" at the bottom of the page (for local testing use `http://localhost:5203` rather than `127.0.0.1` — WebAuthn rejects IP addresses). The unlock screen shows the loaded build's last update time so you can check whether the PWA has updated; if you forgot the passphrase, tap "忘记密码？重置保险库" (reset vault), read the warning, and confirm after the 10-second countdown.
-2. Tap "+ 添加账号" in the top-right to open a secondary menu:
+1. On first launch, set a vault passphrase (at least 6 characters). It cannot be recovered if forgotten; once unlocked, you can enable or remove Passkey unlock under "解锁方式" at the bottom of the page (for local testing use `http://localhost:5203` rather than `127.0.0.1` — WebAuthn rejects IP addresses). The setup and unlock screens let you switch the UI language (中文 / English / 日本語 / 한국어). The unlock screen shows the loaded build's last update time so you can check whether the PWA has updated; if you forgot the passphrase, tap "忘记密码？重置保险库" (reset vault), read the warning, and confirm after the 10-second countdown.
+2. After unlocking, a refresh button between the title and "+ Add Account" re-syncs time with Steam; the second header row shows the live system time and a "Calibrated / Not calibrated" status.
+3. Tap "+ 添加账号" in the top-right to open a secondary menu:
    - **扫码输入** (QR input): opens the scanner dialog directly (camera scan, or "上传二维码图片" to upload a QR image); supports Steam and generic TOTP `otpauth://` QR codes and maFile JSON
    - **手动输入 TOTP** (manual entry): defaults to "通用 TOTP（6-8 位）" with digits (6/7/8), period (default 30 seconds) and algorithm (SHA1/SHA256/SHA512); switch the type dropdown to "Steam 令牌（5 位，Base64 shared_secret）" if needed
    - **来自 maFile**: pick `.maFile` / `lock.json` / `.zip` files (multi-select supported; a zip may contain `.maFile` files plus `manifest.json` and `lock.json`; ZipCrypto and AES-256 encrypted zips are supported and prompt for the archive password; for encrypted maFiles also select `manifest.json` from the same folder), or paste `.maFile` contents; when an SDA desktop `lock.json` is present, enter the recovery key (`SDA-RECOVERY-1-…`) plus the static password (if password protection is enabled) or the legacy unlock password, or use "摄像头扫码" / "上传二维码图片" to read the recovery-key QR code
-3. On each account card:
+4. On each account card:
    - Eye icon: hide/show username (while hidden, the note is shown enlarged if present)
    - Copy icon: copy the code (without spaces) to the clipboard
    - Scan icon (Steam accounts with a Session only): scan the desktop Steam login QR code or upload a QR image, review IP / location / platform / device name / login history and warnings, then approve or deny the login
    - Note / Trade confirmations (shown in a modal) / Delete (with confirmation), and the up/down arrows at the bottom-right to reorder; TOTP accounts show a `TOTP` tag and count down using their own period
-4. A different browser, cleared site data, or a different domain = a new origin: the vault is empty and accounts must be imported again.
+5. A different browser, cleared site data, or a different domain = a new origin: the vault is empty and accounts must be imported again.
 
 ### Known Limitations
 
@@ -254,15 +264,19 @@ For personal use, the overall risk is manageable (low to moderate): QR decoding 
    - Even with Passkey enabled, the password-derived KEK still wraps the same DEK, so a weak password can be brute-forced offline. Use a strong, unique passphrase and enable the system lock screen; tap "锁定" (Lock) when done, and never leave the unlocked page on a shared device.
 3. **Leftover plaintext maFiles**
    - A plaintext `.maFile` contains `shared_secret`, `identity_secret`, and a long-lived `RefreshToken`; anyone with the file can generate codes and obtain new AccessTokens. After testing/exporting, delete it or move it to encrypted storage — do not leave it in Downloads, cloud storage, chat logs, or screenshots.
-4. **Public server and relay**
+4. **Public server, relay, and deployment**
    - When the app is deployed publicly, each vault lives only in its own browser's local storage; the server holds no account data. Still, keep the HTTPS certificate valid, use SSH key-only login, expose only necessary ports (e.g. 22/443), keep the OS and runtime updated, and avoid debug logging that records request bodies. If a forwarding proxy is configured, make sure it is trustworthy; do not use public or unknown proxies.
+   - **QR sign-in passes through your deployed server**: loading login request info (`GetAuthSessionInfo`), approving/denying the login (`UpdateAuthSessionWithMobileConfirmation`), and time sync all go through the same-origin `POST /api/relay` to Steam. A QR sign-in request carries the account's `access_token` (URL query parameter) and the confirmation signature in transit; the server only forwards them in memory, does not write them to disk, and does not log request bodies, but the server administrator or a compromised server can see them while the request is in flight. Treat your own server as trusted infrastructure; browsers cannot call Steam directly (CORS and network restrictions), so avoiding the server entirely means hosting in an environment you fully control.
    - `/api/relay` only forwards an allow-list of Steam endpoints. The server does not authenticate callers, but these endpoints require your own tokens, so the exposure is limited.
+   - **ZIP whole-package deployment**: the uploaded zip contains only public assemblies and static frontend assets — no vault or account data. It is extracted to a new directory, the service is stopped and swapped over, and the old directory and `/tmp` zip are removed only after the health check passes; on failure the script stops early and keeps the old directory for rollback. The service is briefly unavailable during deployment; on a multi-user host, mind the permissions of the temporary zip in `/tmp` and confirm it has been cleaned up afterward.
 5. **Unofficial API stability and account risk controls**
    - QR sign-in and trade confirmations use the same non-public mobile endpoints as the Steam app (similar to SDA), not a documented public API: Steam may change the protocol and break the feature. Normal personal usage is close to the official app's traffic, so the chance of triggering risk controls is very low, but no 100% guarantee is possible. Do not script bulk approvals, polling, or high-frequency calls.
 6. **Data loss**
    - The vault lives only in the current browser's `localStorage`; clearing site data, switching browsers/domains, or resetting the vault loses the local account list, and there is no server-side backup. Keep your original maFiles / SDA backups (preferably encrypted and offline). If `RefreshToken` expires or is revoked, log in again in SDA, export the maFile, and re-import it.
 7. **Other details**
    - The confirmation dialog does not expire on its own, but a Steam login request expires within a few minutes; approving an expired request returns an error, so just scan again.
+   - "Not calibrated" in the header means the Steam time offset could not be fetched and local system time is being used for codes; a drifting local clock can cause codes to be rejected — tap the refresh button to retry or check the network/proxy/system clock.
+   - Multi-language settings only affect UI and error-message display; they do not change encryption, vault, or relay behavior. Newly added strings that have not been translated yet fall back to the original text or key, so review key wording after upgrading.
    - Avoid operating the app in multiple tabs at once; vault saves may overwrite each other.
    - Do not use untrusted browser extensions or shared computers; bookmark the correct domain and watch out for look-alike phishing domains.
    - If you suspect you approved a login by mistake: immediately change your Steam password and choose "Sign out of all devices", review recent login history, and regenerate your authenticator if needed.

@@ -4,84 +4,119 @@
 @inject HttpClient Http
 @implements IDisposable
 
-<PageTitle>Steam 令牌</PageTitle>
+<PageTitle>@T("app.title")</PageTitle>
 
 <div class="app">
     <header class="topbar">
-        <span class="title">Steam 令牌</span>
+        <div class="topbar-main">
+            <span class="title">@T("app.title")</span>
+            @if (Unlocked)
+            {
+                <button class="icon-btn sm refresh-btn" @onclick="RefreshTime" disabled="@TimeRefreshing"
+                        title="@(TimeRefreshing ? T("top.refreshing") : T("top.refresh"))"
+                        aria-label="@T("top.refresh")">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                </button>
+                <div class="add-menu-wrap">
+                    <button class="ghost small top-add" @onclick="ToggleAddMenu" aria-haspopup="menu" aria-expanded="@(ShowAddMenu ? "true" : "false")">@T("top.add")</button>
+                    @if (ShowAddMenu)
+                    {
+                        <div class="add-menu-backdrop" @onclick="CloseAddMenu"></div>
+                        <div class="add-menu" role="menu" aria-label="@T("top.addMenu")">
+                            <button class="add-menu-item" role="menuitem" @onclick='() => AddFromMenu("scan")'>
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="3" height="3"/><rect x="14" y="7" width="3" height="3"/><rect x="7" y="14" width="3" height="3"/><path d="M14 14h3v3h-3z"/></svg>
+                                <span><strong>@T("menu.scan.title")</strong><small>@T("menu.scan.desc")</small></span>
+                            </button>
+                            <button class="add-menu-item" role="menuitem" @onclick='() => AddFromMenu("manual")'>
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h12"/></svg>
+                                <span><strong>@T("menu.manual.title")</strong><small>@T("menu.manual.desc")</small></span>
+                            </button>
+                            <button class="add-menu-item" role="menuitem" @onclick='() => AddFromMenu("mafile")'>
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+                                <span><strong>@T("menu.mafile.title")</strong><small>@T("menu.mafile.desc")</small></span>
+                            </button>
+                        </div>
+                    }
+                </div>
+                <button class="ghost" @onclick="Lock">@T("top.lock")</button>
+            }
+        </div>
         @if (Unlocked)
         {
-            <div class="add-menu-wrap">
-                <button class="ghost small top-add" @onclick="ToggleAddMenu" aria-haspopup="menu" aria-expanded="@(ShowAddMenu ? "true" : "false")">+ 添加账号</button>
-                @if (ShowAddMenu)
-                {
-                    <div class="add-menu-backdrop" @onclick="CloseAddMenu"></div>
-                    <div class="add-menu" role="menu" aria-label="添加账号方式">
-                        <button class="add-menu-item" role="menuitem" @onclick='() => AddFromMenu("scan")'>
-                            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="3" height="3"/><rect x="14" y="7" width="3" height="3"/><rect x="7" y="14" width="3" height="3"/><path d="M14 14h3v3h-3z"/></svg>
-                            <span><strong>扫码输入</strong><small>扫描或上传二维码（Steam 令牌 / 通用 TOTP）</small></span>
-                        </button>
-                        <button class="add-menu-item" role="menuitem" @onclick='() => AddFromMenu("manual")'>
-                            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h12"/></svg>
-                            <span><strong>手动输入 TOTP</strong><small>输入 Key 手动添加令牌</small></span>
-                        </button>
-                        <button class="add-menu-item" role="menuitem" @onclick='() => AddFromMenu("mafile")'>
-                            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
-                            <span><strong>来自 maFile</strong><small>选择 .maFile / lock.json / .zip 或粘贴内容</small></span>
-                        </button>
-                    </div>
-                }
+            <div class="topbar-status">
+                <span class="sys-time">@T("top.systemTime") <span class="clock">@CurrentTimeText()</span></span>
+                <span class="sync @(UsingServerTime ? "ok" : "warn")" title="@T("top.systemTime")">
+                    @(UsingServerTime ? T("top.calibrated") : T("top.uncalibrated"))
+                </span>
             </div>
-            <span class="sync @(UsingServerTime ? "ok" : "warn")" title="时间来源">
-                @(UsingServerTime ? "已校时" : "本机时间")
-            </span>
-            <button class="ghost" @onclick="Lock">锁定</button>
         }
     </header>
 
     @if (State == UiState.Loading)
     {
-        <p class="hint center">加载中…</p>
+        <p class="hint center">@T("app.loading")</p>
     }
     else if (State == UiState.Setup)
     {
         <section class="card">
-            <h2>设置保险库密码</h2>
-            <p class="hint">令牌密钥将用该密码加密后保存在这台设备上。忘记密码将无法恢复。解锁后可在页面底部设置 Passkey 解锁。</p>
-            <input type="password" @bind="Passphrase" placeholder="密码（至少 6 位）" autocomplete="new-password" />
-            <input type="password" @bind="PassphraseConfirm" placeholder="再输一次" autocomplete="new-password" />
+            <div class="card-head">
+                <h2>@T("setup.title")</h2>
+                <div class="lang-pick">
+                    <span class="lang-label">@T("lang.label")</span>
+                    <select class="lang-select" aria-label="@T("lang.label")" value="@Lang" @onchange="OnLanguageChanged">
+                        <option value="zh">中文</option>
+                        <option value="en">English</option>
+                        <option value="ja">日本語</option>
+                        <option value="ko">한국어</option>
+                    </select>
+                </div>
+            </div>
+            <p class="hint">@T("setup.hint")</p>
+            <input type="password" @bind="Passphrase" placeholder="@T("setup.pwPlaceholder")" autocomplete="new-password" />
+            <input type="password" @bind="PassphraseConfirm" placeholder="@T("setup.pwConfirm")" autocomplete="new-password" />
             <div class="proxy-field">
-                <span class="hint">转发代理（可选，例如 http://192.168.1.2:7890；留空则直连，没写 http:// 会自动补上）</span>
-                <input @bind="ProxyInput" @bind:event="oninput" @bind:after="OnProxyChanged" placeholder="http://主机:端口" autocapitalize="off" autocomplete="off" spellcheck="false" />
+                <span class="hint">@T("proxy.hint")</span>
+                <input @bind="ProxyInput" @bind:event="oninput" @bind:after="OnProxyChanged" placeholder="@T("proxy.placeholder")" autocapitalize="off" autocomplete="off" spellcheck="false" />
             </div>
             @if (Error is not null) { <p class="error">@Error</p> }
-            <button @onclick="CreateVault" disabled="@Busy">创建</button>
+            <button @onclick="CreateVault" disabled="@Busy">@T("common.create")</button>
         </section>
     }
     else if (State == UiState.Locked)
     {
         <section class="card">
-            <h2>解锁</h2>
+            <div class="card-head">
+                <h2>@T("lock.title")</h2>
+                <div class="lang-pick">
+                    <span class="lang-label">@T("lang.label")</span>
+                    <select class="lang-select" aria-label="@T("lang.label")" value="@Lang" @onchange="OnLanguageChanged">
+                        <option value="zh">中文</option>
+                        <option value="en">English</option>
+                        <option value="ja">日本語</option>
+                        <option value="ko">한국어</option>
+                    </select>
+                </div>
+            </div>
             @if (HasPasskey)
             {
                 <button class="passkey-btn" @onclick="UnlockWithPasskey" disabled="@(Busy || PasskeyBusy)">
                     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
-                    @(PasskeyBusy ? "验证中…" : "用 Passkey 解锁")
+                    @(PasskeyBusy ? T("lock.passkeyVerifying") : T("lock.passkeyBtn"))
                 </button>
-                <p class="hint">使用 Face ID / 指纹 / 设备锁，也可以输入密码解锁。</p>
-                <div class="divider"><span>或输入密码</span></div>
+                <p class="hint">@T("lock.passkeyHint")</p>
+                <div class="divider"><span>@T("lock.orPassword")</span></div>
             }
-            <input type="password" @bind="Passphrase" placeholder="保险库密码" autocomplete="current-password"
+            <input type="password" @bind="Passphrase" placeholder="@T("lock.pwPlaceholder")" autocomplete="current-password"
                    @onkeydown="OnUnlockKey" />
             <div class="proxy-field">
-                <span class="hint">转发代理（可选，例如 http://192.168.1.2:7890；留空则直连，没写 http:// 会自动补上）</span>
-                <input @bind="ProxyInput" @bind:event="oninput" @bind:after="OnProxyChanged" placeholder="http://主机:端口" autocapitalize="off" autocomplete="off" spellcheck="false" />
+                <span class="hint">@T("proxy.hint")</span>
+                <input @bind="ProxyInput" @bind:event="oninput" @bind:after="OnProxyChanged" placeholder="@T("proxy.placeholder")" autocapitalize="off" autocomplete="off" spellcheck="false" />
             </div>
             @if (Error is not null) { <p class="error">@Error</p> }
-            <button class="@(HasPasskey ? "ghost" : "")" @onclick="Unlock" disabled="@(Busy || PasskeyBusy)">@(Busy ? "解锁中…" : "解锁")</button>
+            <button class="@(HasPasskey ? "ghost" : "")" @onclick="Unlock" disabled="@(Busy || PasskeyBusy)">@(Busy ? T("lock.unlocking") : T("lock.title"))</button>
             <div class="vault-meta">
-                <p class="hint">最后更新：@BuildTimeText</p>
-                <button class="link-btn" @onclick="OpenResetConfirm" disabled="@Busy">忘记密码？重置保险库</button>
+                <p class="hint">@F("lock.lastUpdated", BuildTimeText)</p>
+                <button class="link-btn" @onclick="OpenResetConfirm" disabled="@Busy">@T("lock.resetLink")</button>
             </div>
         </section>
     }
@@ -92,7 +127,7 @@
         <section class="list">
             @if (Accounts.Count == 0)
             {
-                <p class="hint center">还没有账号，点右上角「+ 添加账号」添加。</p>
+                <p class="hint center">@T("list.empty")</p>
             }
             @for (int i = 0; i < Accounts.Count; i++)
             {
@@ -113,12 +148,12 @@
                                 }
                                 else
                                 {
-                                    <span class="acc-name acc-name-hidden" aria-label="用户名已隐藏">••••••</span>
+                                    <span class="acc-name acc-name-hidden" aria-label="@T("account.hiddenLabel")">••••••</span>
                                 }
                             }
                             else
                             {
-                                <span class="acc-name">@(string.IsNullOrEmpty(a.AccountName) ? "未命名账号" : a.AccountName)</span>
+                                <span class="acc-name">@(string.IsNullOrEmpty(a.AccountName) ? T("account.unnamed") : a.AccountName)</span>
                                 @if (a.IsTotp)
                                 {
                                     <span class="type-tag">TOTP</span>
@@ -126,8 +161,8 @@
                             }
                         </span>
                         <button class="icon-btn" @onclick="() => ToggleHidden(a)"
-                                title="@(a.Hidden ? "显示用户名" : "隐藏用户名")"
-                                aria-label="@(a.Hidden ? "显示用户名" : "隐藏用户名")"
+                                title="@(a.Hidden ? T("account.showName") : T("account.hideName"))"
+                                aria-label="@(a.Hidden ? T("account.showName") : T("account.hideName"))"
                                 aria-pressed="@(a.Hidden ? "true" : "false")">
                             @if (a.Hidden)
                             {
@@ -146,17 +181,17 @@
                     @if (EditingNoteAccount == a)
                     {
                         <div class="note-edit">
-                            <input @bind="EditingNoteText" placeholder="备注（例如：主号 / 小号）" maxlength="60" />
+                            <input @bind="EditingNoteText" placeholder="@T("account.notePlaceholder")" maxlength="60" />
                             <div class="row">
-                                <button class="small" @onclick="SaveNote">保存备注</button>
-                                <button class="ghost small" @onclick="CancelEditNote">取消</button>
+                                <button class="small" @onclick="SaveNote">@T("account.saveNote")</button>
+                                <button class="ghost small" @onclick="CancelEditNote">@T("common.cancel")</button>
                             </div>
                         </div>
                     }
                     <div class="code-row">
                         <span class="code @(code.Length > 6 ? "dense" : "")">@(code)</span>
                         <button class="icon-btn copy-btn @(CopiedAccount == a ? "copied" : "")" @onclick="() => CopyCode(a)"
-                                title="@(CopiedAccount == a ? "已复制" : "复制验证码")" aria-label="复制验证码">
+                                title="@(CopiedAccount == a ? T("account.copied") : T("account.copyCode"))" aria-label="@T("account.copyCode")">
                             @if (CopiedAccount == a)
                             {
                                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
@@ -169,7 +204,7 @@
                         @if (a.CanQrLogin)
                         {
                             <button class="icon-btn" @onclick="() => OpenQrLoginScanner(a)"
-                                    title="扫码登录" aria-label="扫码登录">
+                                    title="@T("account.qrLogin")" aria-label="@T("account.qrLogin")">
                                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="3" height="3"/><rect x="14" y="7" width="3" height="3"/><rect x="7" y="14" width="3" height="3"/><path d="M14 14h3v3h-3z"/></svg>
                             </button>
                         }
@@ -178,15 +213,15 @@
                     <div class="bar"><div class="bar-fill" style="width:@(remain * 100 / period)%"></div></div>
                     <div class="acc-foot">
                         <span class="acc-actions">
-                            <button class="ghost small" @onclick="() => StartEditNote(a)">备注</button>
-                            <button class="ghost small" @onclick="() => OpenConfirmations(a)">交易确认</button>
-                            <button class="ghost small" @onclick="() => AskRemove(a)">删除</button>
+                            <button class="ghost small" @onclick="() => StartEditNote(a)">@T("common.note")</button>
+                            <button class="ghost small" @onclick="() => OpenConfirmations(a)">@T("account.confirmations")</button>
+                            <button class="ghost small" @onclick="() => AskRemove(a)">@T("common.delete")</button>
                         </span>
                         <span class="acc-actions">
-                            <button class="icon-btn sm" disabled="@(idx == 0)" @onclick="() => MoveAccount(a, -1)" title="上移" aria-label="上移">
+                            <button class="icon-btn sm" disabled="@(idx == 0)" @onclick="() => MoveAccount(a, -1)" title="@T("account.moveUp")" aria-label="@T("account.moveUp")">
                                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
                             </button>
-                            <button class="icon-btn sm" disabled="@(idx == Accounts.Count - 1)" @onclick="() => MoveAccount(a, 1)" title="下移" aria-label="下移">
+                            <button class="icon-btn sm" disabled="@(idx == Accounts.Count - 1)" @onclick="() => MoveAccount(a, 1)" title="@T("account.moveDown")" aria-label="@T("account.moveDown")">
                                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
                             </button>
                         </span>
@@ -196,28 +231,28 @@
         </section>
 
         <section class="card security-card">
-            <h2>解锁方式</h2>
+            <h2>@T("security.title")</h2>
             <p class="hint">
                 @if (HasPasskey)
                 {
-                    <text>已启用 Passkey 解锁（Face ID / 指纹 / 设备锁），密码仍可随时解锁。</text>
+                    <text>@T("security.passkeyOn")</text>
                 }
                 else if (PasskeySupported)
                 {
-                    <text>可添加 Passkey，登录时用 Face ID / 指纹 / 设备锁解锁，无需输入密码。</text>
+                    <text>@T("security.passkeyAvailable")</text>
                 }
                 else
                 {
-                    <text>当前设备或浏览器不支持 Passkey 解锁（需要 HTTPS 和较新的系统/浏览器）。</text>
+                    <text>@T("security.passkeyUnsupported")</text>
                 }
             </p>
             @if (HasPasskey)
             {
-                <button class="ghost" @onclick="DisablePasskey" disabled="@PasskeyBusy">@(PasskeyBusy ? "处理中…" : "关闭 Passkey 解锁")</button>
+                <button class="ghost" @onclick="DisablePasskey" disabled="@PasskeyBusy">@(PasskeyBusy ? T("security.busy") : T("security.passkeyDisable"))</button>
             }
             else if (PasskeySupported)
             {
-                <button @onclick="EnablePasskey" disabled="@PasskeyBusy">@(PasskeyBusy ? "等待系统验证…" : "设置 Passkey 解锁")</button>
+                <button @onclick="EnablePasskey" disabled="@PasskeyBusy">@(PasskeyBusy ? T("security.passkeyEnableBusy") : T("security.passkeyEnable"))</button>
             }
         </section>
 
@@ -226,15 +261,15 @@
             <div class="modal-backdrop" @onclick="CloseConfirmations">
                 <div class="card modal conf-modal" @onclick:stopPropagation="true">
                     <div class="conf-head">
-                        <h2>交易确认 · @ConfAccount.AccountName</h2>
-                        <button class="ghost small" @onclick="CloseConfirmations">关闭</button>
+                        <h2>@F("conf.title", ConfAccount.AccountName)</h2>
+                        <button class="ghost small" @onclick="CloseConfirmations">@T("common.close")</button>
                     </div>
-                    <button class="ghost" @onclick="LoadConfirmations" disabled="@ConfBusy">@(ConfBusy ? "处理中…" : "刷新列表")</button>
+                    <button class="ghost" @onclick="LoadConfirmations" disabled="@ConfBusy">@(ConfBusy ? T("conf.busy") : T("conf.refresh"))</button>
                     @if (ConfError is not null) { <p class="error">@ConfError</p> }
                     @if (ConfMessage is not null) { <p class="hint">@ConfMessage</p> }
                     @if (!ConfBusy && ConfError is null && Confs.Count == 0)
                     {
-                        <p class="hint">没有待确认的项目。</p>
+                        <p class="hint">@T("conf.empty")</p>
                     }
                     @foreach (var c in Confs)
                     {
@@ -245,8 +280,8 @@
                                 <div class="hint">@string.Join(" · ", c.Summary)</div>
                             }
                             <div class="row">
-                                <button @onclick="() => Respond(c, true)" disabled="@ConfBusy">接受</button>
-                                <button class="ghost" @onclick="() => Respond(c, false)" disabled="@ConfBusy">拒绝</button>
+                                <button @onclick="() => Respond(c, true)" disabled="@ConfBusy">@T("conf.accept")</button>
+                                <button class="ghost" @onclick="() => Respond(c, false)" disabled="@ConfBusy">@T("conf.deny")</button>
                             </div>
                         </div>
                     }
@@ -261,44 +296,44 @@
 {
     <div class="modal-backdrop" @onclick="CancelAdd">
         <div class="card modal add-modal" @onclick:stopPropagation="true">
-            <h2>@(AddMode == "mafile" ? "来自 maFile" : "手动输入 TOTP")</h2>
+            <h2>@(AddMode == "mafile" ? T("add.title.mafile") : T("add.title.manual"))</h2>
             @if (AddMode == "mafile")
             {
                 <label class="file-pick">
-                    <span class="hint">从 maFiles 选择 .maFile、lock.json 或 .zip 文件（可多选；zip 内可包含 .maFile、manifest.json 和 lock.json，加密 zip 会提示输入密码）</span>
+                    <span class="hint">@T("add.mafile.hint")</span>
                     <!-- no accept: iOS Files greys out unknown extensions like .maFile; selection is validated by content instead -->
                     <InputFile OnChange="OnFilesSelected" multiple />
                 </label>
-                <p class="hint">或粘贴 .maFile 内容：</p>
-                <textarea rows="4" @bind="MaFileText" aria-label="maFile 内容" placeholder='粘贴 .maFile JSON（以 { 开头）'></textarea>
+                <p class="hint">@T("add.mafile.pasteHint")</p>
+                <textarea rows="4" @bind="MaFileText" aria-label="@T("add.mafile.aria")" placeholder="@T("add.mafile.placeholder")"></textarea>
             }
             else
             {
-                <p class="hint">手动输入 Key 导入令牌（Steam 令牌 / 通用 TOTP 6-8 位）：</p>
-                <select @bind="ManualTokenType" aria-label="令牌类型">
-                    <option value="steam">Steam 令牌（5 位）</option>
-                    <option value="totp">通用 TOTP（6-8 位）</option>
+                <p class="hint">@T("add.manual.hint")</p>
+                <select @bind="ManualTokenType" aria-label="@T("add.manual.typeAria")">
+                    <option value="steam">@T("add.manual.typeSteam")</option>
+                    <option value="totp">@T("add.manual.typeTotp")</option>
                 </select>
-                <input @bind="ManualSecret" aria-label="手动 Key" autocapitalize="off" autocomplete="off" spellcheck="false"
-                       placeholder="@(ManualTokenType == "totp" ? "Key（Base32，如 JBSWY3DPEHPK3PXP）" : "shared_secret（Base64）")" />
+                <input @bind="ManualSecret" aria-label="@T("add.manual.keyAria")" autocapitalize="off" autocomplete="off" spellcheck="false"
+                       placeholder="@(ManualTokenType == "totp" ? T("add.manual.totpKeyPlaceholder") : T("add.manual.steamKeyPlaceholder"))" />
                 @if (ManualTokenType == "totp")
                 {
                     <div class="totp-opts">
                         <label class="opt-field">
-                            <span class="hint">位数</span>
-                            <select @bind="ManualTotpDigits" aria-label="TOTP 位数">
-                                <option value="6">6 位</option>
-                                <option value="7">7 位</option>
-                                <option value="8">8 位</option>
+                            <span class="hint">@T("add.manual.digits")</span>
+                            <select @bind="ManualTotpDigits" aria-label="@T("add.manual.digits")">
+                                <option value="6">@F("add.manual.digitsN", 6)</option>
+                                <option value="7">@F("add.manual.digitsN", 7)</option>
+                                <option value="8">@F("add.manual.digitsN", 8)</option>
                             </select>
                         </label>
                         <label class="opt-field">
-                            <span class="hint">周期（秒）</span>
-                            <input type="number" min="1" max="300" @bind="ManualTotpPeriod" aria-label="TOTP 周期" />
+                            <span class="hint">@T("add.manual.period")</span>
+                            <input type="number" min="1" max="300" @bind="ManualTotpPeriod" aria-label="@T("add.manual.period")" />
                         </label>
                         <label class="opt-field">
-                            <span class="hint">算法</span>
-                            <select @bind="ManualTotpAlgorithm" aria-label="TOTP 算法">
+                            <span class="hint">@T("add.manual.algorithm")</span>
+                            <select @bind="ManualTotpAlgorithm" aria-label="@T("add.manual.algorithm")">
                                 <option value="SHA1">SHA1</option>
                                 <option value="SHA256">SHA256</option>
                                 <option value="SHA512">SHA512</option>
@@ -307,12 +342,12 @@
                     </div>
                 }
             }
-            <input @bind="ManualName" aria-label="账号名" placeholder="账号名 / 服务名（可选，粘贴 maFile 时自动读取）" />
-            <input @bind="ManualNote" aria-label="备注" placeholder="备注（可选，方便区分多账号）" maxlength="60" />
+            <input @bind="ManualName" aria-label="@T("add.nameAria")" placeholder="@T("add.namePlaceholder")" />
+            <input @bind="ManualNote" aria-label="@T("add.noteAria")" placeholder="@T("add.notePlaceholder")" maxlength="60" />
             @if (Error is not null) { <p class="error">@Error</p> }
             <div class="row">
-                <button @onclick="AddAccount" disabled="@Busy">保存</button>
-                <button class="ghost" @onclick="CancelAdd">取消</button>
+                <button @onclick="AddAccount" disabled="@Busy">@T("common.save")</button>
+                <button class="ghost" @onclick="CancelAdd">@T("common.cancel")</button>
             </div>
         </div>
     </div>
@@ -322,37 +357,37 @@
 {
     <div class="modal-backdrop">
         <div class="card modal">
-            <h2>@(PendingLockJson is not null ? "解锁加密的 maFile" : "输入 maFile 密码")</h2>
+            <h2>@(PendingLockJson is not null ? T("import.title.unlockEncrypted") : T("import.title.mafilePw"))</h2>
             @if (PendingLockJson is not null)
             {
                 @if (PendingEncryptedFiles.Count == 1)
                 {
-                    <p class="hint">@PendingEncryptedFiles[0].FileName 已加密，文件包含 SDA 的 lock.json，请输入解锁密钥。</p>
+                    <p class="hint">@F("import.singleEncryptedLock", PendingEncryptedFiles[0].FileName)</p>
                 }
                 else
                 {
-                    <p class="hint">已选 @PendingEncryptedFiles.Count 个加密的 maFile，文件包含 SDA 的 lock.json，请输入解锁密钥。</p>
+                    <p class="hint">@F("import.multiEncryptedLock", PendingEncryptedFiles.Count)</p>
                 }
                 <p class="hint">
                     @if (PendingLock!.HasProtectedRecovery)
                     {
-                        <text>请输入恢复密钥（SDA-RECOVERY-1-…）和生成时设置的静态密码，或原文件加密口令。</text>
+                        <text>@T("import.lock.protectedRecovery")</text>
                     }
                     else if (PendingLock.HasRecovery && PendingLock.HasPassword)
                     {
-                        <text>可输入恢复密钥（SDA-RECOVERY-1-…）、旧版解锁密码，或原文件加密口令。</text>
+                        <text>@T("import.lock.recoveryAndPassword")</text>
                     }
                     else if (PendingLock.HasRecovery)
                     {
-                        <text>请输入恢复密钥（SDA-RECOVERY-1-…，可整段粘贴保存的恢复密钥文本），或原文件加密口令。</text>
+                        <text>@T("import.lock.recovery")</text>
                     }
                     else if (PendingLock.HasPassword)
                     {
-                        <text>请输入旧版解锁密码，或原文件加密口令。</text>
+                        <text>@T("import.lock.password")</text>
                     }
                     else
                     {
-                        <text>lock.json 中只有桌面端可用的方式（Windows Hello / YubiKey），请输入原文件加密口令。</text>
+                        <text>@T("import.lock.desktopOnly")</text>
                     }
                 </p>
             }
@@ -360,11 +395,11 @@
             {
                 @if (PendingEncryptedFiles.Count == 1)
                 {
-                    <p class="hint">@PendingEncryptedFiles[0].FileName 已加密，请输入导出该 maFile 时设置的密码。</p>
+                    <p class="hint">@F("import.singleEncrypted", PendingEncryptedFiles[0].FileName)</p>
                 }
                 else
                 {
-                    <p class="hint">已选 @PendingEncryptedFiles.Count 个加密的 maFile，请输入导出它们时设置的密码。</p>
+                    <p class="hint">@F("import.multiEncrypted", PendingEncryptedFiles.Count)</p>
                 }
             }
             <input type="@(LockRecoveryOnly ? "text" : "password")" @bind="ImportPassword" @onkeydown="OnImportPasswordKey"
@@ -372,8 +407,8 @@
             @if (PendingLock is { HasRecovery: true })
             {
                 <div class="row">
-                    <button class="ghost" @onclick="OpenQrScanner" disabled="@QrBusy">摄像头扫码</button>
-                    <label for="qr-image-input" class="btn-like">上传二维码图片</label>
+                    <button class="ghost" @onclick="OpenQrScanner" disabled="@QrBusy">@T("import.cameraScan")</button>
+                    <label for="qr-image-input" class="btn-like">@T("import.uploadQr")</label>
                 </div>
                 <input id="qr-image-input" class="qr-file-input" type="file" accept="image/*"
                        @ref="qrImageInput" @onchange="OnQrImageSelected" />
@@ -381,12 +416,12 @@
             @if (ShowStaticPasswordField)
             {
                 <input type="password" @bind="ImportStaticPassword" @onkeydown="OnImportPasswordKey"
-                       placeholder="静态密码（恢复密钥配套）" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+                       placeholder="@T("import.staticPwPlaceholder")" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
             }
             @if (ImportPasswordError is not null) { <p class="error">@ImportPasswordError</p> }
             <div class="row">
-                <button @onclick="ConfirmEncryptedImport" disabled="@ImportBusy">@(ImportBusy ? "解密中…" : (PendingLockJson is not null ? "解锁并导入" : "解密并导入"))</button>
-                <button class="ghost" @onclick="CancelEncryptedImport" disabled="@ImportBusy">取消</button>
+                <button @onclick="ConfirmEncryptedImport" disabled="@ImportBusy">@(ImportBusy ? T("import.decrypting") : (PendingLockJson is not null ? T("import.unlockAndImport") : T("import.decryptAndImport")))</button>
+                <button class="ghost" @onclick="CancelEncryptedImport" disabled="@ImportBusy">@T("common.cancel")</button>
             </div>
         </div>
     </div>
@@ -396,15 +431,15 @@
 {
     <div class="modal-backdrop">
         <div class="card modal qr-modal">
-            <h2>@(QrMode == "add" ? "扫描令牌二维码" : QrMode == "qrlogin" ? "扫描 Steam 登录二维码" : "扫描恢复密钥二维码")</h2>
-            <p class="hint">@(QrMode == "add" ? "将 Steam 令牌或通用 TOTP 的二维码对准摄像头，或直接上传二维码图片。" : QrMode == "qrlogin" ? "将电脑上 Steam 登录页的二维码（https://s.team/q/...）对准摄像头，或直接上传二维码图片。" : "将电脑上 SDA 显示的恢复密钥二维码（或保存的二维码图片）对准摄像头，或直接上传二维码图片。")</p>
+            <h2>@(QrMode == "add" ? T("qr.add.title") : QrMode == "qrlogin" ? T("qr.qrlogin.title") : T("qr.recovery.title"))</h2>
+            <p class="hint">@(QrMode == "add" ? T("qr.add.hint") : QrMode == "qrlogin" ? T("qr.qrlogin.hint") : T("qr.recovery.hint"))</p>
             <div class="qr-video-wrap">
                 <video @ref="qrVideo" class="qr-video" playsinline muted></video>
             </div>
             @if (QrError is not null) { <p class="error">@QrError</p> }
             <div class="row">
-                <label for="qr-scan-image-input" class="btn-like">上传二维码图片</label>
-                <button class="ghost" @onclick="CloseQrScanner">取消</button>
+                <label for="qr-scan-image-input" class="btn-like">@T("import.uploadQr")</label>
+                <button class="ghost" @onclick="CloseQrScanner">@T("common.cancel")</button>
             </div>
             <input id="qr-scan-image-input" class="qr-file-input" type="file" accept="image/*"
                    @ref="qrScanImageInput" @onchange="OnQrScanImageSelected" />
@@ -416,34 +451,34 @@
 {
     <div class="modal-backdrop" @onclick="CancelQrLogin">
         <div class="card modal qr-login-modal" @onclick:stopPropagation="true">
-            <h2>确认 Steam 登录？</h2>
+            <h2>@T("qrlogin.title")</h2>
             <p class="hint">
-                即将批准登录账号：<strong>@(string.IsNullOrEmpty(QrLoginAccount.AccountName) ? "未命名账号" : QrLoginAccount.AccountName)</strong>
+                @F("qrlogin.approveAccount", string.IsNullOrEmpty(QrLoginAccount.AccountName) ? T("account.unnamed") : QrLoginAccount.AccountName)
             </p>
             <div class="qr-info">
-                <div class="qr-info-row"><span class="k">IP 地址</span><span class="v">@(string.IsNullOrEmpty(QrLoginInfo.Ip) ? "未知" : QrLoginInfo.Ip)</span></div>
-                <div class="qr-info-row"><span class="k">位置</span><span class="v">@(string.IsNullOrEmpty(QrLoginInfo.LocationText) ? "未知" : QrLoginInfo.LocationText)</span></div>
-                <div class="qr-info-row"><span class="k">平台</span><span class="v">@QrLoginInfo.PlatformName</span></div>
-                <div class="qr-info-row"><span class="k">设备名称</span><span class="v">@(string.IsNullOrEmpty(QrLoginInfo.DeviceFriendlyName) ? "未知" : QrLoginInfo.DeviceFriendlyName)</span></div>
-                <div class="qr-info-row"><span class="k">登录历史</span><span class="v">@QrLoginInfo.LoginHistoryText</span></div>
+                <div class="qr-info-row"><span class="k">@T("qrlogin.ip")</span><span class="v">@(string.IsNullOrEmpty(QrLoginInfo.Ip) ? T("common.unknown") : QrLoginInfo.Ip)</span></div>
+                <div class="qr-info-row"><span class="k">@T("qrlogin.location")</span><span class="v">@(string.IsNullOrEmpty(QrLoginInfo.LocationText) ? T("common.unknown") : QrLoginInfo.LocationText)</span></div>
+                <div class="qr-info-row"><span class="k">@T("qrlogin.platform")</span><span class="v">@Tr(QrLoginInfo.PlatformName)</span></div>
+                <div class="qr-info-row"><span class="k">@T("qrlogin.device")</span><span class="v">@(string.IsNullOrEmpty(QrLoginInfo.DeviceFriendlyName) ? T("common.unknown") : QrLoginInfo.DeviceFriendlyName)</span></div>
+                <div class="qr-info-row"><span class="k">@T("qrlogin.history")</span><span class="v">@Tr(QrLoginInfo.LoginHistoryText)</span></div>
             </div>
             @if (QrLoginInfo.LocationMismatch)
             {
-                <p class="qr-warn">警告：Steam 检测到请求网络位置与常用位置不一致。</p>
+                <p class="qr-warn">@T("qrlogin.warnLocation")</p>
             }
             @if (QrLoginInfo.HighUsageLogin)
             {
-                <p class="qr-warn">警告：Steam 检测到该网络近期登录尝试异常频繁。</p>
+                <p class="qr-warn">@T("qrlogin.warnHighUsage")</p>
             }
             @if (QrLoginInfo.LoginHistory == 2)
             {
-                <p class="qr-warn">提示：该 IP 从未在此账号成功登录过。如非本人正在登录，请点击「拒绝登录」。</p>
+                <p class="qr-warn">@T("qrlogin.warnNewIp")</p>
             }
             @if (QrLoginError is not null) { <p class="error">@QrLoginError</p> }
             <div class="row">
-                <button @onclick="ConfirmQrLogin" disabled="@QrLoginBusy">@(QrLoginBusy ? "处理中…" : "确认登录")</button>
-                <button class="ghost" @onclick="DenyQrLogin" disabled="@QrLoginBusy">拒绝登录</button>
-                <button class="ghost" @onclick="CancelQrLogin" disabled="@QrLoginBusy">关闭</button>
+                <button @onclick="ConfirmQrLogin" disabled="@QrLoginBusy">@(QrLoginBusy ? T("qrlogin.busy") : T("qrlogin.confirm"))</button>
+                <button class="ghost" @onclick="DenyQrLogin" disabled="@QrLoginBusy">@T("qrlogin.deny")</button>
+                <button class="ghost" @onclick="CancelQrLogin" disabled="@QrLoginBusy">@T("common.close")</button>
             </div>
         </div>
     </div>
@@ -453,15 +488,15 @@
 {
     <div class="modal-backdrop" @onclick="CancelRemove">
         <div class="card modal" @onclick:stopPropagation="true">
-            <h2>删除账号</h2>
-            <p class="hint">确定要删除 @(string.IsNullOrEmpty(DeleteCandidate.AccountName) ? "未命名账号" : DeleteCandidate.AccountName) 吗？删除后需要重新导入对应的 maFile 才能恢复。</p>
+            <h2>@T("delete.title")</h2>
+            <p class="hint">@F("delete.confirm", string.IsNullOrEmpty(DeleteCandidate.AccountName) ? T("account.unnamed") : DeleteCandidate.AccountName)</p>
             @if (DeleteCandidate.Hidden && !string.IsNullOrEmpty(DeleteCandidate.Note))
             {
-                <p class="hint">备注：@DeleteCandidate.Note</p>
+                <p class="hint">@F("delete.note", DeleteCandidate.Note)</p>
             }
             <div class="row">
-                <button class="danger" @onclick="ConfirmRemove">删除</button>
-                <button class="ghost" @onclick="CancelRemove">取消</button>
+                <button class="danger" @onclick="ConfirmRemove">@T("common.delete")</button>
+                <button class="ghost" @onclick="CancelRemove">@T("common.cancel")</button>
             </div>
         </div>
     </div>
@@ -471,12 +506,12 @@
 {
     <div class="modal-backdrop" @onclick="CancelReset">
         <div class="card modal" @onclick:stopPropagation="true">
-            <h2>重置保险库</h2>
-            <p class="error">警告：重置会清空本机保险库中的全部账号、备注和 Passkey 设置，且无法恢复。之后需要重新导入 maFile 或手动重新添加账号。</p>
-            <p class="hint">如果还记得密码或设置了 Passkey，请点击「取消」返回解锁。</p>
+            <h2>@T("reset.title")</h2>
+            <p class="error">@T("reset.warn")</p>
+            <p class="hint">@T("reset.hint")</p>
             <div class="row">
-                <button class="danger" @onclick="ConfirmReset" disabled="@(ResetCountdown > 0)">@(ResetCountdown > 0 ? $"确定重置（{ResetCountdown}s）" : "确定重置")</button>
-                <button class="ghost" @onclick="CancelReset">取消</button>
+                <button class="danger" @onclick="ConfirmReset" disabled="@(ResetCountdown > 0)">@(ResetCountdown > 0 ? F("reset.confirmCountdown", ResetCountdown) : T("reset.confirm"))</button>
+                <button class="ghost" @onclick="CancelReset">@T("common.cancel")</button>
             </div>
         </div>
     </div>
@@ -486,26 +521,31 @@
 {
     <div class="modal-backdrop">
         <div class="card modal">
-            <h2>输入压缩包密码</h2>
+            <h2>@T("zip.title")</h2>
             @if (PendingEncryptedZips.Count == 1)
             {
-                <p class="hint">@PendingEncryptedZips[0].FileName 是加密的 zip 压缩包，请输入解压密码，会自动读取其中的 .maFile 和 manifest.json。</p>
+                <p class="hint">@F("zip.single", PendingEncryptedZips[0].FileName)</p>
             }
             else
             {
-                <p class="hint">已选 @PendingEncryptedZips.Count 个加密的 zip 压缩包，请输入压缩包密码。</p>
+                <p class="hint">@F("zip.multi", PendingEncryptedZips.Count)</p>
             }
-            <input type="password" @bind="ZipPassword" @onkeydown="OnZipPasswordKey" placeholder="压缩包密码" autocomplete="off" />
+            <input type="password" @bind="ZipPassword" @onkeydown="OnZipPasswordKey" placeholder="@T("zip.pwPlaceholder")" autocomplete="off" />
             @if (ZipPasswordError is not null) { <p class="error">@ZipPasswordError</p> }
             <div class="row">
-                <button @onclick="ConfirmZipPassword" disabled="@ZipBusy">@(ZipBusy ? "解压中…" : "解压并继续")</button>
-                <button class="ghost" @onclick="CancelZipImport" disabled="@ZipBusy">取消</button>
+                <button @onclick="ConfirmZipPassword" disabled="@ZipBusy">@(ZipBusy ? T("zip.extracting") : T("zip.extractContinue"))</button>
+                <button class="ghost" @onclick="CancelZipImport" disabled="@ZipBusy">@T("common.cancel")</button>
             </div>
         </div>
     </div>
 }
 
 @code {
+    private static string T(string key) => Localizer.T(key);
+    private static string F(string key, params object?[] args) => Localizer.F(key, args);
+    private static string Tr(string? msg) => Localizer.Tr(msg);
+    private static string Lang => Localizer.Lang;
+
     enum UiState { Loading, Setup, Locked, Unlocked }
 
     private UiState State = UiState.Loading;
@@ -515,6 +555,7 @@
     private string ProxyInput = "";
     private string? Error;
     private bool Busy;
+    private bool TimeRefreshing;
     private string? VaultBlob;
     private List<SteamAccount> Accounts = new();
     private long OffsetSeconds;
@@ -600,13 +641,13 @@
     private bool ShowStaticPasswordField => PendingLock is { HasProtectedRecovery: true };
 
     private string ImportSecretPlaceholder =>
-        PendingLockJson is null ? "maFile 密码" :
+        PendingLockJson is null ? T("import.secret.mafilePw") :
         PendingLock switch
         {
-            { HasRecovery: true, HasPassword: true } => "恢复密钥 / 解锁密码 / 原文件口令",
-            { HasRecovery: true } => "恢复密钥（SDA-RECOVERY-1-…）",
-            { HasPassword: true } => "解锁密码（或原文件口令）",
-            _ => "原文件加密口令",
+            { HasRecovery: true, HasPassword: true } => T("import.secret.recoveryOrPw"),
+            { HasRecovery: true } => T("import.secret.recovery"),
+            { HasPassword: true } => T("import.secret.unlockPw"),
+            _ => T("import.secret.filePw"),
         };
 
     private sealed record PendingEncryptedFile(string FileName, string Salt, string Iv, string Content);
@@ -632,11 +673,29 @@
 
     protected override async Task OnInitializedAsync()
     {
+        try
+        {
+            string lang = await JS.InvokeAsync<string>("steamVault.loadLang");
+            Localizer.SetLang(lang);
+            await JS.InvokeVoidAsync("steamVault.applyLang", Localizer.Lang);
+        }
+        catch { }
+
         VaultBlob = await JS.InvokeAsync<string?>("steamVault.load");
         ProxyInput = await JS.InvokeAsync<string>("steamVault.loadProxy");
         Relay.ProxyUrl = ProxyInput.Trim();
         await RefreshPasskeyState();
         State = string.IsNullOrEmpty(VaultBlob) ? UiState.Setup : UiState.Locked;
+    }
+
+    private async Task OnLanguageChanged(ChangeEventArgs e)
+    {
+        string? raw = e.Value?.ToString();
+        string lang = raw is "en" or "ja" or "ko" ? raw : "zh";
+        Localizer.SetLang(lang);
+        Error = null;
+        try { await JS.InvokeVoidAsync("steamVault.saveLang", lang); } catch { }
+        StateHasChanged();
     }
 
     private async Task RefreshPasskeyState()
@@ -669,6 +728,24 @@
     }
 
     private long Now() => DateTimeOffset.UtcNow.ToUnixTimeSeconds() + OffsetSeconds;
+
+    private string CurrentTimeText() =>
+        DateTimeOffset.FromUnixTimeSeconds(Now()).ToLocalTime().ToString("HH:mm:ss");
+
+    private async Task RefreshTime()
+    {
+        if (TimeRefreshing) return;
+        TimeRefreshing = true;
+        try
+        {
+            OffsetSeconds = await SteamTime.GetOffsetSecondsAsync(Http);
+            UsingServerTime = OffsetSeconds != 0;
+        }
+        finally
+        {
+            TimeRefreshing = false;
+        }
+    }
 
     private static int PeriodOf(SteamAccount a) =>
         a.IsTotp && a.Period >= 1 && a.Period <= 300 ? a.Period : SteamTotp.TimeStepSeconds;
@@ -729,7 +806,7 @@
         }
         catch (Exception ex)
         {
-            Error = "重置失败：" + ex.Message;
+            Error = F("err.resetFailed", Tr(ex.Message));
         }
         finally
         {
@@ -769,8 +846,8 @@
     private async Task CreateVault()
     {
         Error = null;
-        if (Passphrase.Length < 6) { Error = "密码至少 6 位"; return; }
-        if (Passphrase != PassphraseConfirm) { Error = "两次输入不一致"; return; }
+        if (Passphrase.Length < 6) { Error = T("err.pwTooShort"); return; }
+        if (Passphrase != PassphraseConfirm) { Error = T("err.pwMismatch"); return; }
         Busy = true;
         try
         {
@@ -782,7 +859,7 @@
             StateHasChanged();
             _ = Start();
         }
-        catch (Exception ex) { Error = ex.Message; }
+        catch (Exception ex) { Error = Tr(ex.Message); }
         finally { Busy = false; }
     }
 
@@ -797,7 +874,7 @@
 
     private async Task Unlock()
     {
-        if (string.IsNullOrEmpty(Passphrase)) { Error = "请输入密码"; return; }
+        if (string.IsNullOrEmpty(Passphrase)) { Error = T("lock.pwRequired"); return; }
         Error = null;
         Busy = true;
         try
@@ -807,8 +884,8 @@
             Passphrase = "";
             await EnterUnlocked(json);
         }
-        catch (JSException ex) { Error = ex.Message.Contains("密码错误") ? "密码错误" : "解密失败"; }
-        catch (Exception ex) { Error = ex.Message; }
+        catch (JSException ex) { Error = ex.Message.Contains("密码错误") ? T("err.wrongPassword") : T("err.decryptFailed"); }
+        catch (Exception ex) { Error = Tr(ex.Message); }
         finally { Busy = false; }
     }
 
@@ -826,12 +903,12 @@
         catch (JSException ex)
         {
             string msg = ex.Message;
-            if (msg.Contains("已取消") || msg.Contains("NotAllowedError")) Error = "已取消 Passkey 验证，可重试或输入密码解锁。";
-            else if (msg.Contains("PRF")) Error = "此设备/浏览器不支持 Passkey PRF 扩展，请使用密码解锁。";
-            else if (msg.Contains("无法解锁")) Error = "该 Passkey 无法解锁此保险库（可能由其他设备生态创建），请使用密码解锁。";
-            else Error = "Passkey 解锁失败：" + CleanJsMessage(msg);
+            if (msg.Contains("已取消") || msg.Contains("NotAllowedError")) Error = T("err.passkeyCancelled");
+            else if (msg.Contains("PRF")) Error = T("err.passkeyNoPrf");
+            else if (msg.Contains("无法解锁")) Error = T("err.passkeyWrongDevice");
+            else Error = F("err.passkeyFailed", Tr(CleanJsMessage(msg)));
         }
-        catch (Exception ex) { Error = ex.Message; }
+        catch (Exception ex) { Error = Tr(ex.Message); }
         finally { PasskeyBusy = false; }
     }
 
@@ -844,14 +921,14 @@
         {
             VaultBlob = await JS.InvokeAsync<string>("steamVault.enablePasskey");
             await RefreshPasskeyState();
-            Notice = "已启用 Passkey 解锁。下次解锁可直接用 Face ID / 指纹 / 设备锁。";
+            Notice = T("notice.passkeyEnabled");
         }
         catch (JSException ex)
         {
             string msg = ex.Message;
-            if (msg.Contains("已取消") || msg.Contains("NotAllowedError")) Notice = "已取消设置 Passkey。";
-            else if (msg.Contains("PRF")) Error = "此 Passkey 提供方不支持 PRF 扩展，无法用于解锁。";
-            else Error = "设置 Passkey 失败：" + CleanJsMessage(msg);
+            if (msg.Contains("已取消") || msg.Contains("NotAllowedError")) Notice = T("notice.passkeyEnableCancelled");
+            else if (msg.Contains("PRF")) Error = T("err.passkeyNoPrfProvider");
+            else Error = F("err.passkeySetupFailed", Tr(CleanJsMessage(msg)));
         }
         finally { PasskeyBusy = false; }
     }
@@ -865,9 +942,9 @@
         {
             VaultBlob = await JS.InvokeAsync<string>("steamVault.disablePasskey");
             await RefreshPasskeyState();
-            Notice = "已关闭 Passkey 解锁，现在只能用密码解锁。";
+            Notice = T("notice.passkeyDisabled");
         }
-        catch (JSException ex) { Error = "关闭 Passkey 失败：" + CleanJsMessage(ex.Message); }
+        catch (JSException ex) { Error = F("err.passkeyDisableFailed", Tr(CleanJsMessage(ex.Message))); }
         finally { PasskeyBusy = false; }
     }
 
@@ -943,7 +1020,7 @@
 
             foreach (var file in e.GetMultipleFiles(100))
             {
-                if (file.Size > maxSize) throw new InvalidOperationException($"文件 {file.Name} 过大（超过 16MB）。");
+                if (file.Size > maxSize) throw new InvalidOperationException(F("err.fileTooLarge", file.Name));
                 await using var stream = file.OpenReadStream(maxSize);
                 using var ms = new MemoryStream();
                 await stream.CopyToAsync(ms);
@@ -963,7 +1040,7 @@
 
             if (zipInputs.Count == 0 && batch.MaFiles.Count == 0)
             {
-                Error = "请选择 .maFile、lock.json 或 .zip 文件（加密的 maFile 请同时选择同目录下的 manifest.json）。";
+                Error = T("err.chooseFiles");
                 return;
             }
 
@@ -972,7 +1049,7 @@
             {
                 var res = await ReadZipAsync(z.Data, null);
                 if (res.NeedsPassword) { encryptedZips.Add(z); continue; }
-                if (res.Error is not null) { batch.Failures.Add($"{z.FileName}（{res.Error}）"); continue; }
+                if (res.Error is not null) { batch.Failures.Add(F("itemFailure", z.FileName, res.Error)); continue; }
                 MergeZipEntries(z.FileName, res.Entries, batch);
             }
 
@@ -991,7 +1068,7 @@
         }
         catch (Exception ex)
         {
-            Error = ex.Message;
+            Error = Tr(ex.Message);
         }
     }
 
@@ -1076,7 +1153,7 @@
                 found = true;
             }
         }
-        if (!found) batch.Failures.Add($"{zipName}（压缩包中没有 .maFile 文件）");
+        if (!found) batch.Failures.Add(F("zip.fail.noMaFileInZip", zipName));
     }
 
     private async Task<ZipReadResult> ReadZipAsync(byte[] data, string? password)
@@ -1112,9 +1189,9 @@
                 string name = slash >= 0 ? full[(slash + 1)..] : full;
                 if (name.Length == 0 || name.StartsWith('.')) continue;
                 if (ze.Size > maxEntrySize)
-                    return new ZipReadResult(false, false, $"压缩包内文件 {name} 过大（超过 4MB）", entries);
+                    return new ZipReadResult(false, false, F("zip.entryTooLarge", name), entries);
                 if (++fileCount > 300)
-                    return new ZipReadResult(false, false, "压缩包内文件过多", entries);
+                    return new ZipReadResult(false, false, T("zip.tooManyFiles"), entries);
 
                 byte[] bytes;
                 if (ze.IsCrypted && ze.AESKeySize > 0)
@@ -1122,7 +1199,7 @@
                     // SharpZipLib AES path needs Aes.Create(), unavailable in browser WASM: decrypt in WebCrypto, inflate here.
                     long nextOffset = i + 1 < fileEntries.Count ? fileEntries[i + 1].Offset : cdOffset;
                     byte[]? raw = GetRawZipEntry(data, ze, nextOffset);
-                    if (raw is null) return new ZipReadResult(false, false, $"{name} 无法读取加密数据", entries);
+                    if (raw is null) return new ZipReadResult(false, false, F("zip.entryUnreadable", name), entries);
                     string decB64;
                     try
                     {
@@ -1131,7 +1208,7 @@
                     catch (JSException ex)
                     {
                         bool badPwd = ex.Message.Contains("密码错误");
-                        return new ZipReadResult(false, badPwd, badPwd ? null : $"{name} 解密失败", entries);
+                        return new ZipReadResult(false, badPwd, badPwd ? null : F("zip.entryDecryptFailed", name), entries);
                     }
                     bytes = DecompressZipEntry(Convert.FromBase64String(decB64), ze.CompressionMethod);
                     if (ze.Size >= 0 && bytes.Length != ze.Size)
@@ -1149,7 +1226,7 @@
                         var crc = new ICSharpCode.SharpZipLib.Checksum.Crc32();
                         crc.Update(bytes);
                         if (crc.Value != ze.Crc)
-                            return new ZipReadResult(false, password is not null, password is not null ? null : "压缩包数据校验失败", entries);
+                            return new ZipReadResult(false, password is not null, password is not null ? null : T("zip.crcFailed"), entries);
                     }
                 }
                 entries.Add((name, bytes));
@@ -1160,11 +1237,11 @@
         {
             if (ex is ICSharpCode.SharpZipLib.Zip.ZipException || ex is InvalidDataException || ex is IOException || ex is System.Security.Cryptography.CryptographicException || ex is PlatformNotSupportedException)
                 return new ZipReadResult(false, true, null, entries);
-            return new ZipReadResult(false, false, ex.Message, entries);
+            return new ZipReadResult(false, false, Tr(ex.Message), entries);
         }
         catch (Exception)
         {
-            return new ZipReadResult(false, false, "不是有效的 zip 压缩包", entries);
+            return new ZipReadResult(false, false, T("zip.invalid"), entries);
         }
         finally
         {
@@ -1218,7 +1295,7 @@
             int n = inflater.Inflate(buf);
             if (n <= 0) break;
             outMs.Write(buf, 0, n);
-            if (outMs.Length > 4 * 1024 * 1024) throw new InvalidDataException("解压后文件过大");
+            if (outMs.Length > 4 * 1024 * 1024) throw new InvalidDataException(T("zip.decompressedTooLarge"));
         }
         return outMs.ToArray();
     }
@@ -1231,7 +1308,7 @@
     private async Task ConfirmZipPassword()
     {
         ZipPasswordError = null;
-        if (string.IsNullOrEmpty(ZipPassword)) { ZipPasswordError = "请输入压缩包密码"; return; }
+        if (string.IsNullOrEmpty(ZipPassword)) { ZipPasswordError = T("err.zipPwRequired"); return; }
         if (PendingEncryptedZips.Count == 0) { CancelZipImport(); return; }
 
         ZipBusy = true;
@@ -1243,15 +1320,15 @@
             foreach (var z in PendingEncryptedZips)
             {
                 var res = await ReadZipAsync(z.Data, ZipPassword);
-                if (res.WrongPassword) { wrong++; attemptFailures.Add($"{z.FileName}（压缩包密码错误）"); continue; }
-                if (res.Error is not null) { attemptFailures.Add($"{z.FileName}（{res.Error}）"); continue; }
+                if (res.WrongPassword) { wrong++; attemptFailures.Add(F("zip.fail.wrongPw", z.FileName)); continue; }
+                if (res.Error is not null) { attemptFailures.Add(F("itemFailure", z.FileName, res.Error)); continue; }
                 ok++;
                 MergeZipEntries(z.FileName, res.Entries, batch);
             }
 
             if (ok == 0 && wrong == PendingEncryptedZips.Count)
             {
-                ZipPasswordError = "压缩包密码错误，请重试。";
+                ZipPasswordError = T("err.zipWrongPw");
                 return;
             }
 
@@ -1284,7 +1361,7 @@
         if (batch.MaFiles.Count == 0)
         {
             if (batch.Failures.Count > 0) Notice = BuildNotice(0, batch.Failures);
-            else Error = "没有找到 .maFile 文件（加密的 maFile 请同时选择 manifest.json 或包含它们的 zip）。";
+            else Error = T("err.noMaFile");
             return;
         }
 
@@ -1302,7 +1379,7 @@
             }
             catch (Exception ex)
             {
-                failures.Add($"{name}（{ex.Message}）");
+                failures.Add(F("itemFailure", name, Tr(ex.Message)));
             }
         }
 
@@ -1315,11 +1392,11 @@
         if (batch.Manifests.Count == 0)
         {
             if (imported > 0 || failures.Count > 0)
-                Notice = BuildNotice(imported, failures) + $"（{encryptedFiles.Count} 个加密文件未导入：缺少 manifest.json）";
+                Notice = BuildNotice(imported, failures) + F("notice.encryptedMissingManifestSuffix", encryptedFiles.Count);
             else if (encryptedFiles.Count == 1)
-                Error = "该 maFile 已加密，请同时选择 maFiles 文件夹里的 manifest.json（用于读取 salt/iv）。";
+                Error = T("err.oneEncryptedNeedManifest");
             else
-                Error = "选中的 maFile 已加密，请同时选择 maFiles 文件夹里的 manifest.json（用于读取 salt/iv）。";
+                Error = T("err.manyEncryptedNeedManifest");
             return;
         }
 
@@ -1327,7 +1404,7 @@
         foreach (var mj in batch.Manifests)
         {
             try { entries.AddRange(MaFile.ParseManifest(mj)); }
-            catch (Exception ex) { failures.Add($"manifest.json 解析失败（{ex.Message}）"); }
+            catch (Exception ex) { failures.Add(F("err.manifestParse", Tr(ex.Message))); }
         }
 
         var pending = new List<PendingEncryptedFile>();
@@ -1336,7 +1413,7 @@
             var entry = entries.FirstOrDefault(x => string.Equals(x.Filename, name, StringComparison.OrdinalIgnoreCase) &&
                                                     !string.IsNullOrEmpty(x.Salt) && !string.IsNullOrEmpty(x.Iv));
             if (entry is null)
-                failures.Add($"{name}（manifest.json 中没有对应加密条目）");
+                failures.Add(F("err.noManifestEntry", name));
             else
                 pending.Add(new PendingEncryptedFile(name, entry.Salt, entry.Iv, content));
         }
@@ -1344,7 +1421,7 @@
         if (pending.Count == 0)
         {
             if (imported > 0 || failures.Count > 0) Notice = BuildNotice(imported, failures);
-            else Error = "manifest.json 中找不到所选 maFile 的加密条目，无法解密。";
+            else Error = T("err.noManifestEntries");
             return;
         }
 
@@ -1362,7 +1439,7 @@
             break;
         }
         if (batch.Locks.Count > 0 && PendingLockJson is null)
-            failures.Add("lock.json 解析失败");
+            failures.Add(T("err.lockParse"));
         ImportPassword = "";
         ImportPasswordError = null;
         ShowImportPassword = true;
@@ -1370,9 +1447,9 @@
 
     private static string BuildNotice(int imported, List<string> failures)
     {
-        string msg = imported > 0 ? $"已导入 {imported} 个账号。" : "未导入任何账号。";
+        string msg = imported > 0 ? F("notice.imported", imported) : T("notice.importedZero");
         if (failures.Count > 0)
-            msg += $"以下 {failures.Count} 个失败：{string.Join("；", failures)}";
+            msg += F("notice.failedSuffix", failures.Count, string.Join(T("failureSeparator"), failures));
         return msg;
     }
 
@@ -1384,7 +1461,7 @@
     private async Task ConfirmEncryptedImport()
     {
         ImportPasswordError = null;
-        if (string.IsNullOrEmpty(ImportPassword)) { ImportPasswordError = "请输入解锁密钥或密码"; return; }
+        if (string.IsNullOrEmpty(ImportPassword)) { ImportPasswordError = T("err.importPwRequired"); return; }
         if (PendingEncryptedFiles.Count == 0) { CancelEncryptedImport(); return; }
 
         ImportBusy = true;
@@ -1421,20 +1498,20 @@
                 }
                 catch (JSException ex)
                 {
-                    if (ex.Message.Contains("密码错误")) { failedDecrypt++; failures.Add($"{f.FileName}（解锁失败）"); }
-                    else failures.Add($"{f.FileName}（解密失败）");
+                    if (ex.Message.Contains("密码错误")) { failedDecrypt++; failures.Add(F("import.fileUnlockFailed", f.FileName)); }
+                    else failures.Add(F("import.fileDecryptFailed", f.FileName));
                 }
                 catch (Exception ex)
                 {
-                    failures.Add($"{f.FileName}（{ex.Message}）");
+                    failures.Add(F("itemFailure", f.FileName, Tr(ex.Message)));
                 }
             }
 
             if (ok == 0 && failedDecrypt == PendingEncryptedFiles.Count)
             {
                 ImportPasswordError = PendingLockJson is not null
-                    ? "解锁失败：恢复密钥/静态密码不正确，或 lock.json 与所选 maFiles 不匹配。"
-                    : "密码错误，无法解密该 maFile。";
+                    ? T("err.importFailedLock")
+                    : T("err.importFailedPw");
                 return;
             }
 
@@ -1469,11 +1546,11 @@
         }
         catch (JSException ex)
         {
-            QrError = CleanJsMessage(ex.Message);
+            QrError = Tr(CleanJsMessage(ex.Message));
         }
         catch (Exception ex)
         {
-            QrError = ex.Message;
+            QrError = Tr(ex.Message);
         }
         finally
         {
@@ -1494,7 +1571,7 @@
     {
         if (!account.CanQrLogin)
         {
-            Error = "该账号缺少 Session（AccessToken/RefreshToken）或 SteamID，无法用于扫码登录。请在 SDA 中登录并刷新 session 后重新导出 maFile。";
+            Error = T("err.qrLoginNeedSession");
             return;
         }
         Error = null;
@@ -1511,12 +1588,12 @@
         var qr = SteamQrLogin.ParseQrUrl(text);
         if (qr is null)
         {
-            Error = "不是有效的 Steam 登录二维码（应形如 https://s.team/q/1/数字）。";
+            Error = T("err.qrLoginInvalid");
             QrLoginAccount = null;
             return;
         }
         Error = null;
-        Notice = "正在读取登录请求信息…";
+        Notice = T("notice.readingQrLogin");
         QrLoginBusy = true;
         StateHasChanged();
         try
@@ -1533,7 +1610,7 @@
         catch (Exception ex)
         {
             Notice = null;
-            Error = ex.Message;
+            Error = Tr(ex.Message);
             QrLoginAccount = null;
         }
         finally
@@ -1561,12 +1638,12 @@
             if (account.AccessToken != tokenBefore) await SaveAccounts();
             CloseQrLoginConfirm();
             Notice = approve
-                ? $"已确认登录（账号：{(string.IsNullOrEmpty(account.AccountName) ? "未命名账号" : account.AccountName)}）"
-                : "已拒绝该登录请求。";
+                ? F("notice.qrLoginApproved", string.IsNullOrEmpty(account.AccountName) ? T("account.unnamed") : account.AccountName)
+                : T("notice.qrLoginDenied");
         }
         catch (Exception ex)
         {
-            QrLoginError = ex.Message;
+            QrLoginError = Tr(ex.Message);
         }
         finally
         {
@@ -1595,17 +1672,17 @@
         await StopQrScannerAsync();
         if (!TokenImport.TryParseQrContent(text, out var account, out var err))
         {
-            Error = err;
+            Error = Tr(err);
             return;
         }
         try
         {
             await ImportAccount(account, applyManualNote: false);
-            Notice = $"已从二维码导入账号：{account.AccountName}";
+            Notice = F("notice.addFromQr", account.AccountName);
         }
         catch (Exception ex)
         {
-            Error = ex.Message;
+            Error = Tr(ex.Message);
         }
     }
 
@@ -1618,15 +1695,15 @@
             if (res is { Ok: true } && !string.IsNullOrEmpty(res.Text))
                 OnQrDecoded(res.Text);
             else
-                QrError = res?.Error ?? "图片中没有识别到二维码";
+                QrError = res?.Error is { } e1 ? Tr(e1) : T("err.qrNoCode");
         }
         catch (JSException ex)
         {
-            QrError = CleanJsMessage(ex.Message);
+            QrError = Tr(CleanJsMessage(ex.Message));
         }
         catch (Exception ex)
         {
-            QrError = ex.Message;
+            QrError = Tr(ex.Message);
         }
         StateHasChanged();
     }
@@ -1640,15 +1717,15 @@
             if (res is { Ok: true } && !string.IsNullOrEmpty(res.Text))
                 OnQrDecoded(res.Text);
             else
-                ImportPasswordError = res?.Error ?? "图片中没有识别到二维码";
+                ImportPasswordError = res?.Error is { } e2 ? Tr(e2) : T("err.qrNoCode");
         }
         catch (JSException ex)
         {
-            ImportPasswordError = CleanJsMessage(ex.Message);
+            ImportPasswordError = Tr(CleanJsMessage(ex.Message));
         }
         catch (Exception ex)
         {
-            ImportPasswordError = ex.Message;
+            ImportPasswordError = Tr(ex.Message);
         }
         StateHasChanged();
     }
@@ -1722,19 +1799,19 @@
             else
             {
                 if (string.IsNullOrWhiteSpace(manualSecret))
-                    throw new FormatException("请输入 Key，或粘贴 maFile 内容。");
+                    throw new FormatException(T("err.keyOrPasteRequired"));
                 account = TokenImport.CreateManual(ManualTokenType, manualSecret, ManualName, null, ManualTotpDigits, ManualTotpPeriod, ManualTotpAlgorithm);
             }
             await ImportAccount(account);
         }
-        catch (FormatException ex) { Error = ex.Message; }
-        catch (Exception ex) { Error = ex.Message; }
+        catch (FormatException ex) { Error = Tr(ex.Message); }
+        catch (Exception ex) { Error = Tr(ex.Message); }
     }
 
     private async Task ImportAccount(SteamAccount account, bool applyManualNote = true)
     {
         if (string.IsNullOrWhiteSpace(account.SharedSecret))
-            throw new InvalidOperationException(account.IsTotp ? "缺少 TOTP 密钥。" : "缺少 shared_secret。");
+            throw new InvalidOperationException(account.IsTotp ? T("err.missingTotpKey") : T("err.missingSharedSecret"));
         if (account.IsTotp)
         {
             account.TokenType = "totp";
@@ -1742,13 +1819,13 @@
             account.Period = account.Period >= 1 && account.Period <= 300 ? account.Period : 30;
             account.Algorithm = Totp.NormalizeAlgorithm(account.Algorithm);
             try { _ = Totp.GenerateCode(account.SharedSecret, Now(), account.Digits, account.Period, account.Algorithm); }
-            catch (FormatException) { throw new FormatException("TOTP 密钥需要 Base32 格式（字母 A-Z 和数字 2-7）。"); }
+            catch (FormatException) { throw new FormatException(T("err.totpKeyFormat")); }
         }
         else
         {
             account.TokenType = "steam";
             try { _ = SteamTotp.GenerateCode(account.SharedSecret, Now()); }
-            catch { throw new FormatException("Steam 令牌需要 Base64 格式的 shared_secret。"); }
+            catch { throw new FormatException(T("err.steamKeyFormat")); }
         }
         if (string.IsNullOrWhiteSpace(account.AccountName))
             account.AccountName = account.IsTotp ? "TOTP" : "Steam";
@@ -1831,7 +1908,7 @@
         bool ok;
         try { ok = await JS.InvokeAsync<bool>("steamVault.copyText", code); }
         catch { ok = false; }
-        if (!ok) { Notice = "复制失败，请长按验证码手动复制。"; return; }
+        if (!ok) { Notice = T("notice.copiedFailed"); return; }
 
         _copiedCts?.Cancel();
         _copiedCts = new CancellationTokenSource();
@@ -1892,7 +1969,7 @@
         }
         catch (Exception ex)
         {
-            ConfError = ex.Message;
+            ConfError = Tr(ex.Message);
             Confs = new();
         }
         finally
@@ -1913,17 +1990,17 @@
             if (ok)
             {
                 Confs.Remove(conf);
-                ConfMessage = accept ? "已接受确认。" : "已拒绝确认。";
+                ConfMessage = accept ? T("conf.accepted") : T("conf.denied");
                 await SaveAccounts();
             }
             else
             {
-                ConfError = "操作失败，Steam 未返回成功。";
+                ConfError = T("conf.failed");
             }
         }
         catch (Exception ex)
         {
-            ConfError = ex.Message;
+            ConfError = Tr(ex.Message);
         }
         finally
         {
