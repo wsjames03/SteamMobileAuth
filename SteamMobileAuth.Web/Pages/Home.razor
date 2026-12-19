@@ -11,7 +11,27 @@
         <span class="title">Steam 令牌</span>
         @if (Unlocked)
         {
-            <button class="ghost small top-add" @onclick="OpenAdd">+ 添加账号</button>
+            <div class="add-menu-wrap">
+                <button class="ghost small top-add" @onclick="ToggleAddMenu" aria-haspopup="menu" aria-expanded="@(ShowAddMenu ? "true" : "false")">+ 添加账号</button>
+                @if (ShowAddMenu)
+                {
+                    <div class="add-menu-backdrop" @onclick="CloseAddMenu"></div>
+                    <div class="add-menu" role="menu" aria-label="添加账号方式">
+                        <button class="add-menu-item" role="menuitem" @onclick='() => AddFromMenu("scan")'>
+                            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="3" height="3"/><rect x="14" y="7" width="3" height="3"/><rect x="7" y="14" width="3" height="3"/><path d="M14 14h3v3h-3z"/></svg>
+                            <span><strong>扫码输入</strong><small>扫描或上传二维码（Steam 令牌 / 通用 TOTP）</small></span>
+                        </button>
+                        <button class="add-menu-item" role="menuitem" @onclick='() => AddFromMenu("manual")'>
+                            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h12"/></svg>
+                            <span><strong>手动输入 TOTP</strong><small>输入 Key 手动添加令牌</small></span>
+                        </button>
+                        <button class="add-menu-item" role="menuitem" @onclick='() => AddFromMenu("mafile")'>
+                            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+                            <span><strong>来自 maFile</strong><small>选择 .maFile / lock.json / .zip 或粘贴内容</small></span>
+                        </button>
+                    </div>
+                }
+            </div>
             <span class="sync @(UsingServerTime ? "ok" : "warn")" title="时间来源">
                 @(UsingServerTime ? "已校时" : "本机时间")
             </span>
@@ -59,6 +79,10 @@
             </div>
             @if (Error is not null) { <p class="error">@Error</p> }
             <button class="@(HasPasskey ? "ghost" : "")" @onclick="Unlock" disabled="@(Busy || PasskeyBusy)">@(Busy ? "解锁中…" : "解锁")</button>
+            <div class="vault-meta">
+                <p class="hint">最后更新：@BuildTimeText</p>
+                <button class="link-btn" @onclick="OpenResetConfirm" disabled="@Busy">忘记密码？重置保险库</button>
+            </div>
         </section>
     }
     else
@@ -74,7 +98,10 @@
             {
                 var a = Accounts[i];
                 int idx = i;
-                string code = SteamTotp.GenerateCode(a.SharedSecret, Now());
+                long now = Now();
+                string code = GenerateCode(a, now);
+                int period = PeriodOf(a);
+                int remain = SecondsRemaining(a, now, period);
                 <div class="account" @key="a">
                     <div class="acc-head">
                         <span class="acc-ident">
@@ -92,6 +119,10 @@
                             else
                             {
                                 <span class="acc-name">@(string.IsNullOrEmpty(a.AccountName) ? "未命名账号" : a.AccountName)</span>
+                                @if (a.IsTotp)
+                                {
+                                    <span class="type-tag">TOTP</span>
+                                }
                             }
                         </span>
                         <button class="icon-btn" @onclick="() => ToggleHidden(a)"
@@ -123,7 +154,7 @@
                         </div>
                     }
                     <div class="code-row">
-                        <span class="code">@(code)</span>
+                        <span class="code @(code.Length > 6 ? "dense" : "")">@(code)</span>
                         <button class="icon-btn copy-btn @(CopiedAccount == a ? "copied" : "")" @onclick="() => CopyCode(a)"
                                 title="@(CopiedAccount == a ? "已复制" : "复制验证码")" aria-label="复制验证码">
                             @if (CopiedAccount == a)
@@ -135,9 +166,16 @@
                                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                             }
                         </button>
-                        <span class="count">@(SteamTotp.SecondsRemaining(Now()))s</span>
+                        @if (a.CanQrLogin)
+                        {
+                            <button class="icon-btn" @onclick="() => OpenQrLoginScanner(a)"
+                                    title="扫码登录" aria-label="扫码登录">
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="3" height="3"/><rect x="14" y="7" width="3" height="3"/><rect x="7" y="14" width="3" height="3"/><path d="M14 14h3v3h-3z"/></svg>
+                            </button>
+                        }
+                        <span class="count">@(remain)s</span>
                     </div>
-                    <div class="bar"><div class="bar-fill" style="width:@(SteamTotp.SecondsRemaining(Now()) * 100 / SteamTotp.TimeStepSeconds)%"></div></div>
+                    <div class="bar"><div class="bar-fill" style="width:@(remain * 100 / period)%"></div></div>
                     <div class="acc-foot">
                         <span class="acc-actions">
                             <button class="ghost small" @onclick="() => StartEditNote(a)">备注</button>
@@ -223,17 +261,54 @@
 {
     <div class="modal-backdrop" @onclick="CancelAdd">
         <div class="card modal add-modal" @onclick:stopPropagation="true">
-            <h2>添加账号</h2>
-            <label class="file-pick">
-                <span class="hint">从 maFiles 选择 .maFile、lock.json 或 .zip 文件（可多选；zip 内可包含 .maFile、manifest.json 和 lock.json，加密 zip 会提示输入密码）</span>
-                <!-- no accept: iOS Files greys out unknown extensions like .maFile; selection is validated by content instead -->
-                <InputFile OnChange="OnFilesSelected" multiple />
-            </label>
-            <p class="hint">或手动粘贴：</p>
-            <textarea rows="4" @bind="MaFileText" placeholder='粘贴 .maFile 内容，或只填 shared_secret 并填写账号名'></textarea>
-            <input @bind="ManualName" placeholder="账号名（可选，粘贴 maFile 时自动读取）" />
-            <input @bind="ManualSecret" placeholder="shared_secret（Base64，可选）" />
-            <input @bind="ManualNote" placeholder="备注（可选，方便区分多账号）" maxlength="60" />
+            <h2>@(AddMode == "mafile" ? "来自 maFile" : "手动输入 TOTP")</h2>
+            @if (AddMode == "mafile")
+            {
+                <label class="file-pick">
+                    <span class="hint">从 maFiles 选择 .maFile、lock.json 或 .zip 文件（可多选；zip 内可包含 .maFile、manifest.json 和 lock.json，加密 zip 会提示输入密码）</span>
+                    <!-- no accept: iOS Files greys out unknown extensions like .maFile; selection is validated by content instead -->
+                    <InputFile OnChange="OnFilesSelected" multiple />
+                </label>
+                <p class="hint">或粘贴 .maFile 内容：</p>
+                <textarea rows="4" @bind="MaFileText" aria-label="maFile 内容" placeholder='粘贴 .maFile JSON（以 { 开头）'></textarea>
+            }
+            else
+            {
+                <p class="hint">手动输入 Key 导入令牌（Steam 令牌 / 通用 TOTP 6-8 位）：</p>
+                <select @bind="ManualTokenType" aria-label="令牌类型">
+                    <option value="steam">Steam 令牌（5 位）</option>
+                    <option value="totp">通用 TOTP（6-8 位）</option>
+                </select>
+                <input @bind="ManualSecret" aria-label="手动 Key" autocapitalize="off" autocomplete="off" spellcheck="false"
+                       placeholder="@(ManualTokenType == "totp" ? "Key（Base32，如 JBSWY3DPEHPK3PXP）" : "shared_secret（Base64）")" />
+                @if (ManualTokenType == "totp")
+                {
+                    <div class="totp-opts">
+                        <label class="opt-field">
+                            <span class="hint">位数</span>
+                            <select @bind="ManualTotpDigits" aria-label="TOTP 位数">
+                                <option value="6">6 位</option>
+                                <option value="7">7 位</option>
+                                <option value="8">8 位</option>
+                            </select>
+                        </label>
+                        <label class="opt-field">
+                            <span class="hint">周期（秒）</span>
+                            <input type="number" min="1" max="300" @bind="ManualTotpPeriod" aria-label="TOTP 周期" />
+                        </label>
+                        <label class="opt-field">
+                            <span class="hint">算法</span>
+                            <select @bind="ManualTotpAlgorithm" aria-label="TOTP 算法">
+                                <option value="SHA1">SHA1</option>
+                                <option value="SHA256">SHA256</option>
+                                <option value="SHA512">SHA512</option>
+                            </select>
+                        </label>
+                    </div>
+                }
+            }
+            <input @bind="ManualName" aria-label="账号名" placeholder="账号名 / 服务名（可选，粘贴 maFile 时自动读取）" />
+            <input @bind="ManualNote" aria-label="备注" placeholder="备注（可选，方便区分多账号）" maxlength="60" />
             @if (Error is not null) { <p class="error">@Error</p> }
             <div class="row">
                 <button @onclick="AddAccount" disabled="@Busy">保存</button>
@@ -321,14 +396,54 @@
 {
     <div class="modal-backdrop">
         <div class="card modal qr-modal">
-            <h2>扫描恢复密钥二维码</h2>
-            <p class="hint">将电脑上 SDA 显示的恢复密钥二维码（或保存的二维码图片）对准摄像头。</p>
+            <h2>@(QrMode == "add" ? "扫描令牌二维码" : QrMode == "qrlogin" ? "扫描 Steam 登录二维码" : "扫描恢复密钥二维码")</h2>
+            <p class="hint">@(QrMode == "add" ? "将 Steam 令牌或通用 TOTP 的二维码对准摄像头，或直接上传二维码图片。" : QrMode == "qrlogin" ? "将电脑上 Steam 登录页的二维码（https://s.team/q/...）对准摄像头，或直接上传二维码图片。" : "将电脑上 SDA 显示的恢复密钥二维码（或保存的二维码图片）对准摄像头，或直接上传二维码图片。")</p>
             <div class="qr-video-wrap">
                 <video @ref="qrVideo" class="qr-video" playsinline muted></video>
             </div>
             @if (QrError is not null) { <p class="error">@QrError</p> }
             <div class="row">
+                <label for="qr-scan-image-input" class="btn-like">上传二维码图片</label>
                 <button class="ghost" @onclick="CloseQrScanner">取消</button>
+            </div>
+            <input id="qr-scan-image-input" class="qr-file-input" type="file" accept="image/*"
+                   @ref="qrScanImageInput" @onchange="OnQrScanImageSelected" />
+        </div>
+    </div>
+}
+
+@if (ShowQrLoginConfirm && QrLoginAccount is not null && QrLoginInfo is not null)
+{
+    <div class="modal-backdrop" @onclick="CancelQrLogin">
+        <div class="card modal qr-login-modal" @onclick:stopPropagation="true">
+            <h2>确认 Steam 登录？</h2>
+            <p class="hint">
+                即将批准登录账号：<strong>@(string.IsNullOrEmpty(QrLoginAccount.AccountName) ? "未命名账号" : QrLoginAccount.AccountName)</strong>
+            </p>
+            <div class="qr-info">
+                <div class="qr-info-row"><span class="k">IP 地址</span><span class="v">@(string.IsNullOrEmpty(QrLoginInfo.Ip) ? "未知" : QrLoginInfo.Ip)</span></div>
+                <div class="qr-info-row"><span class="k">位置</span><span class="v">@(string.IsNullOrEmpty(QrLoginInfo.LocationText) ? "未知" : QrLoginInfo.LocationText)</span></div>
+                <div class="qr-info-row"><span class="k">平台</span><span class="v">@QrLoginInfo.PlatformName</span></div>
+                <div class="qr-info-row"><span class="k">设备名称</span><span class="v">@(string.IsNullOrEmpty(QrLoginInfo.DeviceFriendlyName) ? "未知" : QrLoginInfo.DeviceFriendlyName)</span></div>
+                <div class="qr-info-row"><span class="k">登录历史</span><span class="v">@QrLoginInfo.LoginHistoryText</span></div>
+            </div>
+            @if (QrLoginInfo.LocationMismatch)
+            {
+                <p class="qr-warn">警告：Steam 检测到请求网络位置与常用位置不一致。</p>
+            }
+            @if (QrLoginInfo.HighUsageLogin)
+            {
+                <p class="qr-warn">警告：Steam 检测到该网络近期登录尝试异常频繁。</p>
+            }
+            @if (QrLoginInfo.LoginHistory == 2)
+            {
+                <p class="qr-warn">提示：该 IP 从未在此账号成功登录过。如非本人正在登录，请点击「拒绝登录」。</p>
+            }
+            @if (QrLoginError is not null) { <p class="error">@QrLoginError</p> }
+            <div class="row">
+                <button @onclick="ConfirmQrLogin" disabled="@QrLoginBusy">@(QrLoginBusy ? "处理中…" : "确认登录")</button>
+                <button class="ghost" @onclick="DenyQrLogin" disabled="@QrLoginBusy">拒绝登录</button>
+                <button class="ghost" @onclick="CancelQrLogin" disabled="@QrLoginBusy">关闭</button>
             </div>
         </div>
     </div>
@@ -347,6 +462,21 @@
             <div class="row">
                 <button class="danger" @onclick="ConfirmRemove">删除</button>
                 <button class="ghost" @onclick="CancelRemove">取消</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ShowResetConfirm)
+{
+    <div class="modal-backdrop" @onclick="CancelReset">
+        <div class="card modal" @onclick:stopPropagation="true">
+            <h2>重置保险库</h2>
+            <p class="error">警告：重置会清空本机保险库中的全部账号、备注和 Passkey 设置，且无法恢复。之后需要重新导入 maFile 或手动重新添加账号。</p>
+            <p class="hint">如果还记得密码或设置了 Passkey，请点击「取消」返回解锁。</p>
+            <div class="row">
+                <button class="danger" @onclick="ConfirmReset" disabled="@(ResetCountdown > 0)">@(ResetCountdown > 0 ? $"确定重置（{ResetCountdown}s）" : "确定重置")</button>
+                <button class="ghost" @onclick="CancelReset">取消</button>
             </div>
         </div>
     </div>
@@ -390,10 +520,22 @@
     private long OffsetSeconds;
     private bool UsingServerTime;
     private bool ShowAdd;
+    private bool ShowAddMenu;
+    private string AddMode = "mafile";
     private string MaFileText = "";
     private string ManualName = "";
     private string ManualSecret = "";
     private string ManualNote = "";
+    private string ManualTokenType = "steam";
+    private int ManualTotpDigits = 6;
+    private int ManualTotpPeriod = 30;
+    private string ManualTotpAlgorithm = "SHA1";
+    private string? QrMode;
+        private bool ShowResetConfirm;
+    private int ResetCountdown;
+    private CancellationTokenSource? _resetCts;
+
+    private static string BuildTimeText => SteamMobileAuth.Web.BuildInfo.Time;
     private SteamAccount? EditingNoteAccount;
     private string EditingNoteText = "";
     private SteamAccount? CopiedAccount;
@@ -404,7 +546,14 @@
     private string? QrError;
     private ElementReference qrVideo;
     private ElementReference qrImageInput;
+    private ElementReference qrScanImageInput;
     private DotNetObjectReference<Home>? qrRef;
+    private SteamAccount? QrLoginAccount;
+    private QrLoginRequest? PendingQrLogin;
+    private SteamQrSessionInfo? QrLoginInfo;
+    private bool ShowQrLoginConfirm;
+    private bool QrLoginBusy;
+    private string? QrLoginError;
 
     private sealed class QrDecodeResult
     {
@@ -521,10 +670,94 @@
 
     private long Now() => DateTimeOffset.UtcNow.ToUnixTimeSeconds() + OffsetSeconds;
 
-    private void OpenAdd()
+    private static int PeriodOf(SteamAccount a) =>
+        a.IsTotp && a.Period >= 1 && a.Period <= 300 ? a.Period : SteamTotp.TimeStepSeconds;
+
+    private static int SecondsRemaining(SteamAccount a, long now, int period) =>
+        (int)(period - (now % period));
+
+    private static string GenerateCode(SteamAccount a, long now) =>
+        a.IsTotp
+            ? Totp.GenerateCode(a.SharedSecret, now, a.Digits, a.Period, a.Algorithm)
+            : SteamTotp.GenerateCode(a.SharedSecret, now);
+
+    private async Task OpenResetConfirm()
+    {
+        Error = null;
+        _resetCts?.Cancel();
+        _resetCts = new CancellationTokenSource();
+        var ct = _resetCts.Token;
+        ResetCountdown = 10;
+        ShowResetConfirm = true;
+        try
+        {
+            while (ResetCountdown > 0)
+            {
+                await Task.Delay(1000, ct);
+                ResetCountdown--;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private void CancelReset()
+    {
+        _resetCts?.Cancel();
+        ShowResetConfirm = false;
+        ResetCountdown = 0;
+    }
+
+    private async Task ConfirmReset()
+    {
+        if (ResetCountdown > 0) return;
+        _resetCts?.Cancel();
+        ShowResetConfirm = false;
+        Busy = true;
+        try
+        {
+            await JS.InvokeVoidAsync("steamVault.lock");
+            await JS.InvokeVoidAsync("steamVault.clear");
+            VaultBlob = null;
+            Accounts = new();
+            Passphrase = "";
+            PassphraseConfirm = "";
+            HasPasskey = false;
+            Notice = null;
+            Error = null;
+            State = UiState.Setup;
+        }
+        catch (Exception ex)
+        {
+            Error = "重置失败：" + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private void ToggleAddMenu()
     {
         CloseConfirmations();
         Error = null;
+        ShowAddMenu = !ShowAddMenu;
+    }
+
+    private void CloseAddMenu() => ShowAddMenu = false;
+
+    private void AddFromMenu(string mode)
+    {
+        ShowAddMenu = false;
+        Error = null;
+        if (mode == "scan")
+        {
+            _ = StartQrScannerAsync("add");
+            return;
+        }
+        ResetAddFields();
+        AddMode = mode;
+        if (mode == "manual") ManualTokenType = "totp";
         ShowAdd = true;
     }
 
@@ -661,6 +894,7 @@
 
     private async Task Lock()
     {
+        ShowAddMenu = false;
         _cts?.Cancel();
         Passphrase = "";
         Accounts = new();
@@ -671,6 +905,7 @@
         CopiedAccount = null;
         DeleteCandidate = null;
         CloseConfirmations();
+        CloseQrLoginConfirm();
         ClearPendingImport();
         ClearPendingZipImport();
         State = UiState.Locked;
@@ -679,9 +914,19 @@
 
     private void CancelAdd()
     {
+        if (ShowQrScanner && QrMode == "add") _ = StopQrScannerAsync();
         ShowAdd = false;
         Error = null;
+        ResetAddFields();
+    }
+
+    private void ResetAddFields()
+    {
         MaFileText = ManualName = ManualSecret = ManualNote = "";
+        ManualTokenType = "steam";
+        ManualTotpDigits = 6;
+        ManualTotpPeriod = 30;
+        ManualTotpAlgorithm = "SHA1";
     }
 
     // ---------- File picker import ----------
@@ -1209,9 +1454,9 @@
 
     // ---------- Recovery key QR scanner ----------
 
-    private async Task OpenQrScanner()
+    private async Task StartQrScannerAsync(string mode)
     {
-        if (!ShowImportPassword) return;
+        QrMode = mode;
         QrError = null;
         ShowQrScanner = true;
         StateHasChanged();
@@ -1236,9 +1481,154 @@
         }
     }
 
+    private Task OpenQrScanner() => ShowImportPassword ? StartQrScannerAsync("recovery") : Task.CompletedTask;
+
+    
     private void CloseQrScanner()
     {
+        if (QrMode == "qrlogin") QrLoginAccount = null;
         _ = StopQrScannerAsync();
+    }
+
+    private async Task OpenQrLoginScanner(SteamAccount account)
+    {
+        if (!account.CanQrLogin)
+        {
+            Error = "该账号缺少 Session（AccessToken/RefreshToken）或 SteamID，无法用于扫码登录。请在 SDA 中登录并刷新 session 后重新导出 maFile。";
+            return;
+        }
+        Error = null;
+        Notice = null;
+        QrLoginAccount = account;
+        await StartQrScannerAsync("qrlogin");
+    }
+
+    private async Task HandleQrLoginTextAsync(string text)
+    {
+        await StopQrScannerAsync();
+        var account = QrLoginAccount;
+        if (account is null) return;
+        var qr = SteamQrLogin.ParseQrUrl(text);
+        if (qr is null)
+        {
+            Error = "不是有效的 Steam 登录二维码（应形如 https://s.team/q/1/数字）。";
+            QrLoginAccount = null;
+            return;
+        }
+        Error = null;
+        Notice = "正在读取登录请求信息…";
+        QrLoginBusy = true;
+        StateHasChanged();
+        try
+        {
+            string? tokenBefore = account.AccessToken;
+            var info = await SteamQrLogin.GetAuthSessionInfoAsync(Http, account, qr);
+            if (account.AccessToken != tokenBefore) await SaveAccounts();
+            PendingQrLogin = qr;
+            QrLoginInfo = info;
+            QrLoginError = null;
+            ShowQrLoginConfirm = true;
+            Notice = null;
+        }
+        catch (Exception ex)
+        {
+            Notice = null;
+            Error = ex.Message;
+            QrLoginAccount = null;
+        }
+        finally
+        {
+            QrLoginBusy = false;
+            StateHasChanged();
+        }
+    }
+
+    private Task ConfirmQrLogin() => RespondQrLogin(true);
+
+    private Task DenyQrLogin() => RespondQrLogin(false);
+
+    private async Task RespondQrLogin(bool approve)
+    {
+        if (QrLoginAccount is null || PendingQrLogin is null) return;
+        var account = QrLoginAccount;
+        QrLoginBusy = true;
+        QrLoginError = null;
+        StateHasChanged();
+        try
+        {
+            string? tokenBefore = account.AccessToken;
+            await SteamQrLogin.RespondAsync(Http, account, PendingQrLogin, approve);
+            if (account.AccessToken != tokenBefore) await SaveAccounts();
+            CloseQrLoginConfirm();
+            Notice = approve
+                ? $"已确认登录（账号：{(string.IsNullOrEmpty(account.AccountName) ? "未命名账号" : account.AccountName)}）"
+                : "已拒绝该登录请求。";
+        }
+        catch (Exception ex)
+        {
+            QrLoginError = ex.Message;
+        }
+        finally
+        {
+            QrLoginBusy = false;
+            StateHasChanged();
+        }
+    }
+
+    private void CancelQrLogin()
+    {
+        if (QrLoginBusy) return;
+        CloseQrLoginConfirm();
+    }
+
+    private void CloseQrLoginConfirm()
+    {
+        ShowQrLoginConfirm = false;
+        PendingQrLogin = null;
+        QrLoginInfo = null;
+        QrLoginError = null;
+        QrLoginAccount = null;
+    }
+
+    private async Task HandleAddTokenQrAsync(string text)
+    {
+        await StopQrScannerAsync();
+        if (!TokenImport.TryParseQrContent(text, out var account, out var err))
+        {
+            Error = err;
+            return;
+        }
+        try
+        {
+            await ImportAccount(account, applyManualNote: false);
+            Notice = $"已从二维码导入账号：{account.AccountName}";
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+    }
+
+    private async Task OnQrScanImageSelected(ChangeEventArgs e)
+    {
+        QrError = null;
+        try
+        {
+            var res = await JS.InvokeAsync<QrDecodeResult>("steamQr.decodeImage", qrScanImageInput);
+            if (res is { Ok: true } && !string.IsNullOrEmpty(res.Text))
+                OnQrDecoded(res.Text);
+            else
+                QrError = res?.Error ?? "图片中没有识别到二维码";
+        }
+        catch (JSException ex)
+        {
+            QrError = CleanJsMessage(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            QrError = ex.Message;
+        }
+        StateHasChanged();
     }
 
     private async Task OnQrImageSelected(ChangeEventArgs e)
@@ -1273,10 +1663,22 @@
     [JSInvokable]
     public void OnQrDecoded(string text)
     {
-        ImportPassword = (text ?? "").Trim();
+        text = (text ?? "").Trim();
+        if (QrMode == "add")
+        {
+            _ = InvokeAsync(() => HandleAddTokenQrAsync(text));
+            return;
+        }
+        if (QrMode == "qrlogin")
+        {
+            _ = InvokeAsync(() => HandleQrLoginTextAsync(text));
+            return;
+        }
+        ImportPassword = text;
         ShowQrScanner = false;
         QrError = null;
         ImportPasswordError = null;
+        _ = StopQrScannerAsync();
         StateHasChanged();
     }
 
@@ -1302,37 +1704,64 @@
         try
         {
             SteamAccount account;
-            if (!string.IsNullOrWhiteSpace(MaFileText))
+            string pasted = MaFileText.Trim();
+            string manualSecret = ManualSecret.Trim();
+            if (!string.IsNullOrWhiteSpace(pasted))
             {
-                var text = MaFileText.Trim();
-                if (text.StartsWith("{"))
-                    account = SteamAuth.Core.MaFile.Parse(text);
+                if (pasted.StartsWith("{"))
+                    account = SteamAuth.Core.MaFile.Parse(pasted);
+                else if (pasted.StartsWith("otpauth://", StringComparison.OrdinalIgnoreCase) ||
+                         pasted.StartsWith("steam://", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!TokenImport.TryParseQrContent(pasted, out account, out var err))
+                        throw new FormatException(err);
+                }
                 else
-                    account = new SteamAccount { AccountName = ManualName.Trim(), SharedSecret = text };
+                    account = TokenImport.CreateManual(ManualTokenType, pasted, ManualName, null, ManualTotpDigits, ManualTotpPeriod, ManualTotpAlgorithm);
             }
             else
             {
-                account = new SteamAccount { AccountName = ManualName.Trim(), SharedSecret = ManualSecret.Trim() };
+                if (string.IsNullOrWhiteSpace(manualSecret))
+                    throw new FormatException("请输入 Key，或粘贴 maFile 内容。");
+                account = TokenImport.CreateManual(ManualTokenType, manualSecret, ManualName, null, ManualTotpDigits, ManualTotpPeriod, ManualTotpAlgorithm);
             }
             await ImportAccount(account);
         }
-        catch (FormatException) { Error = "shared_secret 不是有效的 Base64。"; }
+        catch (FormatException ex) { Error = ex.Message; }
         catch (Exception ex) { Error = ex.Message; }
     }
 
-    private async Task ImportAccount(SteamAccount account)
+    private async Task ImportAccount(SteamAccount account, bool applyManualNote = true)
     {
         if (string.IsNullOrWhiteSpace(account.SharedSecret))
-            throw new InvalidOperationException("缺少 shared_secret。");
+            throw new InvalidOperationException(account.IsTotp ? "缺少 TOTP 密钥。" : "缺少 shared_secret。");
+        if (account.IsTotp)
+        {
+            account.TokenType = "totp";
+            account.Digits = Math.Clamp(account.Digits, 6, 8);
+            account.Period = account.Period >= 1 && account.Period <= 300 ? account.Period : 30;
+            account.Algorithm = Totp.NormalizeAlgorithm(account.Algorithm);
+            try { _ = Totp.GenerateCode(account.SharedSecret, Now(), account.Digits, account.Period, account.Algorithm); }
+            catch (FormatException) { throw new FormatException("TOTP 密钥需要 Base32 格式（字母 A-Z 和数字 2-7）。"); }
+        }
+        else
+        {
+            account.TokenType = "steam";
+            try { _ = SteamTotp.GenerateCode(account.SharedSecret, Now()); }
+            catch { throw new FormatException("Steam 令牌需要 Base64 格式的 shared_secret。"); }
+        }
         if (string.IsNullOrWhiteSpace(account.AccountName))
-            account.AccountName = "Steam";
-        if (!string.IsNullOrWhiteSpace(ManualNote))
+            account.AccountName = account.IsTotp ? "TOTP" : "Steam";
+        if (applyManualNote && !string.IsNullOrWhiteSpace(ManualNote))
             account.Note = ManualNote.Trim();
-        _ = SteamTotp.GenerateCode(account.SharedSecret, Now());
 
         Accounts.Add(account);
         await SaveAccounts();
         MaFileText = ManualName = ManualSecret = ManualNote = "";
+        ManualTokenType = "steam";
+        ManualTotpDigits = 6;
+        ManualTotpPeriod = 30;
+        ManualTotpAlgorithm = "SHA1";
         Error = null;
         ShowAdd = false;
     }
@@ -1398,7 +1827,7 @@
 
     private async Task CopyCode(SteamAccount account)
     {
-        string code = SteamTotp.GenerateCode(account.SharedSecret, Now());
+        string code = GenerateCode(account, Now());
         bool ok;
         try { ok = await JS.InvokeAsync<bool>("steamVault.copyText", code); }
         catch { ok = false; }
@@ -1506,6 +1935,7 @@
     {
         _cts?.Cancel();
         _copiedCts?.Cancel();
+        _resetCts?.Cancel();
         try { if (ShowQrScanner) _ = JS.InvokeVoidAsync("steamQr.stop"); } catch { }
         qrRef?.Dispose();
     }

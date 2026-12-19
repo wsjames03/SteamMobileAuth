@@ -18,6 +18,8 @@ public sealed class RelayResponse
 {
     [JsonPropertyName("status")] public int Status { get; set; }
     [JsonPropertyName("body")] public string Body { get; set; } = "";
+    [JsonPropertyName("eresult")] public int? Eresult { get; set; }
+    [JsonPropertyName("errorMessage")] public string? ErrorMessage { get; set; }
 }
 
 /// <summary>Client for the same-origin relay endpoint that forwards allow-listed requests to Steam.</summary>

@@ -21,4 +21,23 @@
     <ServiceWorker Include="wwwroot\service-worker.js" PublishedContent="wwwroot\service-worker.published.js" />
   </ItemGroup>
 
+  <!-- Bakes the local build time into the app so the unlock screen can show which PWA build is loaded. -->
+  <Target Name="GenerateBuildInfo" BeforeTargets="BeforeCompile">
+    <PropertyGroup>
+      <_SteamBuildTimeLocal>$([System.DateTime]::Now.ToString('yyyy-MM-dd HH:mm'))</_SteamBuildTimeLocal>
+    </PropertyGroup>
+    <ItemGroup>
+      <_SteamBuildInfoLines Include="namespace SteamMobileAuth.Web%3B" />
+      <_SteamBuildInfoLines Include="internal static class BuildInfo" />
+      <_SteamBuildInfoLines Include="{" />
+      <_SteamBuildInfoLines Include="    public const string Time = &quot;$(_SteamBuildTimeLocal)&quot;%3B" />
+      <_SteamBuildInfoLines Include="}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)BuildInfo.g.cs" Lines="@(_SteamBuildInfoLines)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)BuildInfo.g.cs" />
+      <FileWrites Include="$(IntermediateOutputPath)BuildInfo.g.cs" />
+    </ItemGroup>
+  </Target>
+
 </Project>

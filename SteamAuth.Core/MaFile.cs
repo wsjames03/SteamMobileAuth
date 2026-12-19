@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SteamAuth.Core;
 
 public sealed class SteamAccount
@@ -5,6 +7,16 @@ public sealed class SteamAccount
     public string AccountName { get; set; } = "";
     public string SharedSecret { get; set; } = "";
     public string? Note { get; set; }
+
+    // "steam" = Steam Guard 5-char code (SharedSecret is Base64 shared_secret);
+    // "totp" = generic TOTP (SharedSecret is Base32 secret, Digits 6-8).
+    public string TokenType { get; set; } = "steam";
+    public int Digits { get; set; } = 6;
+    public int Period { get; set; } = 30;
+    public string Algorithm { get; set; } = "SHA1";
+
+    [JsonIgnore]
+    public bool IsTotp => string.Equals(TokenType, "totp", StringComparison.OrdinalIgnoreCase);
     public string? IdentitySecret { get; set; }
     public string? SteamId { get; set; }
     public string? DeviceId { get; set; }
@@ -18,6 +30,13 @@ public sealed class SteamAccount
     public bool CanConfirm =>
         !string.IsNullOrEmpty(IdentitySecret) &&
         !string.IsNullOrEmpty(DeviceId) &&
+        !string.IsNullOrEmpty(SteamId) &&
+        (!string.IsNullOrEmpty(AccessToken) || !string.IsNullOrEmpty(RefreshToken));
+
+    [JsonIgnore]
+    public bool CanQrLogin =>
+        !IsTotp &&
+        !string.IsNullOrEmpty(SharedSecret) &&
         !string.IsNullOrEmpty(SteamId) &&
         (!string.IsNullOrEmpty(AccessToken) || !string.IsNullOrEmpty(RefreshToken));
 }

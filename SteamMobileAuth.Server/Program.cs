@@ -99,7 +99,15 @@ app.MapPost("/api/relay", async (RelayRequest req, HttpContext ctx) =>
     {
         using var resp = await GetHttpClient(requestProxy).SendAsync(request, ctx.RequestAborted);
         string body = await resp.Content.ReadAsStringAsync(ctx.RequestAborted);
-        return Results.Json(new RelayResponse { Status = (int)resp.StatusCode, Body = body });
+        string? eresultHeader = resp.Headers.TryGetValues("x-eresult", out var erv) ? erv.FirstOrDefault() : null;
+        string? errorHeader = resp.Headers.TryGetValues("x-error_message", out var emv) ? emv.FirstOrDefault() : null;
+        return Results.Json(new RelayResponse
+        {
+            Status = (int)resp.StatusCode,
+            Body = body,
+            Eresult = int.TryParse(eresultHeader, out int er) ? er : null,
+            ErrorMessage = errorHeader,
+        });
     }
     catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
     {
@@ -128,6 +136,12 @@ static bool IsAllowed(string url, out string reason)
         return true;
 
     if (host == "api.steampowered.com" && path.StartsWith("/IAuthenticationService/GenerateAccessTokenForApp/", StringComparison.Ordinal))
+        return true;
+
+    if (host == "api.steampowered.com" && path.StartsWith("/IAuthenticationService/GetAuthSessionInfo/", StringComparison.Ordinal))
+        return true;
+
+    if (host == "api.steampowered.com" && path.StartsWith("/IAuthenticationService/UpdateAuthSessionWithMobileConfirmation/", StringComparison.Ordinal))
         return true;
 
     if (host == "api.steampowered.com" && path.StartsWith("/ITwoFactorService/QueryTime/", StringComparison.Ordinal))
