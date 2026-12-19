@@ -13,10 +13,11 @@
 ### 功能
 
 - **Steam 令牌 5 位码**：30 秒步长，算法与原版 SDA 完全一致
-- **本地加密保险库**：密码经 PBKDF2-SHA256(210,000 次) + AES-256-GCM 加密后只保存在浏览器 `localStorage`；**服务器不保存任何账号数据**
-- **多账号导入**：粘贴 maFile JSON / 手填 `shared_secret` + 账号名 / 一次选择多个 `.maFile` 批量导入；也可直接选择包含 `.maFile` 和 `manifest.json` 的 `.zip` 压缩包（普通 zip 自动解压，加密 zip 支持 ZipCrypto 与 AES-256，会提示输入压缩包密码）；加密的 maFile 自动识别并弹窗输一次密码批量解密（需同时选中同目录 `manifest.json`）
-- **账号卡片**：备注编辑、上下移动排序、一键隐藏用户名（隐藏后备注放大显示在用户名位置）、一键复制验证码
-- **交易确认**：列出待确认项目并接受/拒绝；`AccessToken` 过期时自动用 `RefreshToken` 换新并回写保险库
+- **本地加密保险库**：保险库 v2 用随机 256 位 DEK 加密数据，DEK 分别由「密码 → PBKDF2-SHA256(210,000 次)」和可选的「Passkey PRF → HKDF-SHA256」派生的 KEK 用 AES-256-GCM 包裹，只保存在浏览器 `localStorage`；旧 v1 保险库首次密码解锁自动迁移；**服务器不保存任何账号数据**
+- **Passkey 解锁**：解锁后在页面底部「解锁方式」设置 Passkey，下次用 Face ID / 指纹 / 设备锁解锁，密码始终可兜底（需 HTTPS 域名；PRF 扩展要求 iOS 18+ 及较新的 Chrome / Edge / Firefox）
+- **多账号导入**：粘贴 maFile JSON / 手填 `shared_secret` + 账号名 / 一次选择多个 `.maFile` 批量导入；也可直接选择包含 `.maFile`、`manifest.json` 的 `.zip` 压缩包（普通 zip 自动解压，加密 zip 支持 ZipCrypto 与 AES-256，会提示输入压缩包密码）；也支持 SDA 桌面端的 `lock.json`——可用恢复密钥（`SDA-RECOVERY-1-…`，含静态密码的双因子模式）、旧版解锁密码或原 maFile 加密口令解锁，并支持摄像头扫描恢复密钥二维码或上传二维码图片；加密的 maFile 自动识别并弹窗输一次密码批量解密（需同时选中同目录 `manifest.json`）
+- **账号卡片**：备注编辑、上下移动排序、一键隐藏用户名（隐藏后备注放大显示在用户名位置）、一键复制验证码；删除账号有二次确认弹窗
+- **交易确认**：弹窗列出待确认项目并接受/拒绝；`AccessToken` 过期时自动用 `RefreshToken` 换新并回写保险库
 - **代理设置**：登录页可填转发代理地址，按请求经后端转发；留空则服务器直连
 - **Steam 校时**：优先通过后端校时，失败回退本机时间
 - **PWA**：可添加到主屏幕、离线缓存静态资源、新版发布后自动更新
@@ -27,9 +28,9 @@
 
 ```
 SteamAuth.Core/              共享类库：TOTP、maFile 解析、SDA 加解密、确认哈希、确认客户端、relay 客户端、校时
-SteamMobileAuth.Web/         Blazor WASM PWA（Pages/Home.razor 单页界面，wwwroot/js/vault.js WebCrypto，wwwroot/css/app.css）
+SteamMobileAuth.Web/         Blazor WASM PWA（Pages/Home.razor 单页界面，wwwroot/js/vault.js WebCrypto，wwwroot/js/qrscan.js + jsQR.js 二维码扫描，wwwroot/css/app.css）
 SteamMobileAuth.Server/      Minimal API：静态托管 PWA + POST /api/relay（白名单转发 Steam）+ GET /api/health
-tutorial/                    三份单文件 HTML 教程（SSH 密钥登录、云端部署、DuckDNS + Caddy）
+tutorial/                    单文件 HTML 教程（SSH 密钥登录、云端部署、DuckDNS + Caddy）
 docs/DEPLOY_TUTORIAL.md      脱敏的部署与运维教程
 ```
 
@@ -74,14 +75,15 @@ $env:URLS="http://127.0.0.1:5203"
 
 ### 使用方法简介
 
-1. 首次打开设置保险库密码（至少 6 位）。忘记密码无法恢复。
+1. 首次打开设置保险库密码（至少 6 位）。忘记密码无法恢复；解锁后可在页面底部「解锁方式」设置或关闭 Passkey 解锁（本机测试请用 `http://localhost:5203` 而非 `127.0.0.1`，WebAuthn 不接受 IP）。
 2. 点「+ 添加账号」：
    - 粘贴 `.maFile` 内容或手填 `shared_secret`
-   - 或选择 `.maFile` / `.zip` 文件（可多选）；zip 内可包含 `.maFile` 与 `manifest.json`（支持 ZipCrypto / AES-256 加密 zip，会提示输入压缩包密码）；加密的 maFile 请同时选中同目录的 `manifest.json`
+   - 或选择 `.maFile` / `lock.json` / `.zip` 文件（可多选）；zip 内可包含 `.maFile`、`manifest.json`、`lock.json`（支持 ZipCrypto / AES-256 加密 zip，会提示输入压缩包密码）；加密的 maFile 请同时选中同目录的 `manifest.json`
+   - 有 SDA 桌面端 `lock.json` 时：输入恢复密钥（`SDA-RECOVERY-1-…`）和静态密码（如果设置了口令保护），或旧版解锁密码；也可以点「摄像头扫码」扫描桌面端显示的恢复密钥二维码，或「上传二维码图片」识别已保存的二维码图片
 3. 账号卡片上：
    - 眼睛图标：隐藏/显示用户名（隐藏后有备注则放大显示备注）
    - 复制图标：复制 5 位验证码（不含空格）到剪贴板
-   - 备注 / 交易确认 / 删除，右下角上下箭头调整顺序
+   - 备注 / 交易确认（弹窗显示）/ 删除（有二次确认），右下角上下箭头调整顺序
 4. 换浏览器/清空站点数据/换域名 = 新 origin，保险库为空，需要重新导入。
 
 ### 已知限制
@@ -89,6 +91,7 @@ $env:URLS="http://127.0.0.1:5203"
 - 不提供「用手机扫码/新令牌绑定」流程：继续用 SDA「Login again」刷新 Session 后导出 maFile 再导入
 - `RefreshToken` 过期或被吊销（登出所有设备、改密码）后需要回 SDA 重新登录导出 maFile
 - 暂不支持导出加密 maFile
+- Passkey 解锁依赖 WebAuthn PRF 扩展：iOS 需 18+，桌面端需较新的 Chrome / Edge / Firefox；同步 Passkey 的 PRF 输出只在同一生态内一致（如 iCloud Keychain 的 iPhone / Mac、Google Password Manager 的 Android / Chrome），跨生态设备请用密码解锁；密码始终可用
 - 服务端不持久化任何数据；`/api/relay` 仅白名单转发 `steamcommunity.com/mobileconf/*`、`api.steampowered.com` 的 `GenerateAccessTokenForApp` 与 `QueryTime`
 
 ### 配套教程
@@ -115,10 +118,11 @@ A port of the core features of [Steam Desktop Authenticator (SDA)](https://githu
 ### Features
 
 - **Steam Guard 5-character codes**: 30-second time step, algorithm identical to upstream SDA
-- **Local encrypted vault**: passphrase → PBKDF2-SHA256 (210,000 iterations) + AES-256-GCM, stored only in browser `localStorage`; **the server stores no account data**
-- **Multi-account import**: paste maFile JSON / enter `shared_secret` + account name / select multiple `.maFile` files at once; you can also pick `.zip` archives containing `.maFile` files and `manifest.json` (plain zips are extracted automatically; encrypted zips using ZipCrypto or AES-256 prompt for the archive password); encrypted maFiles are detected automatically and decrypted in one batch after entering the password once (select `manifest.json` from the same folder alongside them)
-- **Account cards**: edit notes, reorder with up/down buttons, one-tap hide username (the note is shown enlarged in place of the username while hidden), one-tap copy code
-- **Trade confirmations**: list pending confirmations and accept/decline; expired `AccessToken` is refreshed automatically with `RefreshToken` and written back to the vault
+- **Local encrypted vault**: vault v2 encrypts data with a random 256-bit DEK; the DEK is wrapped with AES-256-GCM under a KEK derived from the passphrase (PBKDF2-SHA256, 210,000 iterations) and optionally under a second KEK derived from a Passkey PRF output (HKDF-SHA256). Everything is stored only in browser `localStorage`; legacy v1 vaults migrate automatically on the first passphrase unlock; **the server stores no account data**
+- **Passkey unlock**: set up a Passkey under "解锁方式" at the bottom of the page after unlocking, then unlock next time with Face ID / fingerprint / device lock; the passphrase always remains as a fallback (requires an HTTPS domain; the PRF extension needs iOS 18+ and recent Chrome / Edge / Firefox)
+- **Multi-account import**: paste maFile JSON / enter `shared_secret` + account name / select multiple `.maFile` files at once; you can also pick `.zip` archives containing `.maFile` files and `manifest.json` (plain zips are extracted automatically; encrypted zips using ZipCrypto or AES-256 prompt for the archive password); SDA desktop `lock.json` is supported too — unlock with a recovery key (`SDA-RECOVERY-1-…`, including the two-factor variant with a static password), a legacy unlock password, or the original maFile passphrase, and scan the recovery-key QR code with the camera or upload a QR code image; encrypted maFiles are detected automatically and decrypted in one batch after entering the password once (select `manifest.json` from the same folder alongside them)
+- **Account cards**: edit notes, reorder with up/down buttons, one-tap hide username (the note is shown enlarged in place of the username while hidden), one-tap copy code; deleting an account asks for confirmation
+- **Trade confirmations**: shown in a modal, list pending confirmations and accept/decline; expired `AccessToken` is refreshed automatically with `RefreshToken` and written back to the vault
 - **Proxy setting**: enter a relay proxy on the login screen; used per request by the backend; leave empty for direct connection
 - **Steam time sync**: syncs via the backend first, falls back to local time
 - **PWA**: installable to home screen, offline-cached static assets, auto-updates after a new release
@@ -129,9 +133,9 @@ A port of the core features of [Steam Desktop Authenticator (SDA)](https://githu
 
 ```
 SteamAuth.Core/              Shared library: TOTP, maFile parsing, SDA encryption/decryption, confirmation hashing, confirmation client, relay client, time sync
-SteamMobileAuth.Web/         Blazor WASM PWA (single-page UI in Pages/Home.razor, WebCrypto in wwwroot/js/vault.js, styles in wwwroot/css/app.css)
+SteamMobileAuth.Web/         Blazor WASM PWA (single-page UI in Pages/Home.razor, WebCrypto in wwwroot/js/vault.js, QR scanning in wwwroot/js/qrscan.js + jsQR.js, styles in wwwroot/css/app.css)
 SteamMobileAuth.Server/      Minimal API: serves the PWA + POST /api/relay (allow-listed Steam forwarding) + GET /api/health
-tutorial/                    Three single-file HTML tutorials (SSH key login, cloud deployment, DuckDNS + Caddy)
+tutorial/                    Single-file HTML tutorials (SSH key login, cloud deployment, DuckDNS + Caddy)
 docs/DEPLOY_TUTORIAL.md      Sanitized deployment & operations guide
 ```
 
@@ -176,14 +180,15 @@ Key points:
 
 ### Usage Overview
 
-1. On first launch, set a vault passphrase (at least 6 characters). It cannot be recovered if forgotten.
+1. On first launch, set a vault passphrase (at least 6 characters). It cannot be recovered if forgotten; once unlocked, you can enable or remove Passkey unlock under "解锁方式" at the bottom of the page (for local testing use `http://localhost:5203` rather than `127.0.0.1` — WebAuthn rejects IP addresses).
 2. Tap "+ 添加账号" (Add account):
    - Paste `.maFile` contents, or enter `shared_secret` manually
-   - Or pick `.maFile` / `.zip` files (multi-select supported); a zip may contain `.maFile` files plus `manifest.json` (ZipCrypto and AES-256 encrypted zips are supported and prompt for the archive password); for encrypted maFiles also select `manifest.json` from the same folder
+   - Or pick `.maFile` / `lock.json` / `.zip` files (multi-select supported); a zip may contain `.maFile` files plus `manifest.json` and `lock.json` (ZipCrypto and AES-256 encrypted zips are supported and prompt for the archive password); for encrypted maFiles also select `manifest.json` from the same folder
+   - When an SDA desktop `lock.json` is present: enter the recovery key (`SDA-RECOVERY-1-…`) plus the static password (if password protection is enabled), or the legacy unlock password; you can also use "摄像头扫码" to scan the recovery-key QR code shown on the desktop app, or "上传二维码图片" to decode a saved QR code image
 3. On each account card:
    - Eye icon: hide/show username (while hidden, the note is shown enlarged if present)
    - Copy icon: copy the 5-character code (without the space) to the clipboard
-   - Note / Trade confirmations / Delete, and the up/down arrows at the bottom-right to reorder
+   - Note / Trade confirmations (shown in a modal) / Delete (with confirmation), and the up/down arrows at the bottom-right to reorder
 4. A different browser, cleared site data, or a different domain = a new origin: the vault is empty and accounts must be imported again.
 
 ### Known Limitations
@@ -191,6 +196,7 @@ Key points:
 - No "scan QR / new authenticator enrollment" flow: keep using SDA's "Login again" to refresh the Session, export the maFile, and import it here
 - If `RefreshToken` expires or is revoked (logged out of all devices, password changed), log in again in SDA and export a fresh maFile
 - Exporting encrypted maFiles is not supported yet
+- Passkey unlock relies on the WebAuthn PRF extension: iOS 18+ and recent Chrome / Edge / Firefox are required; PRF output of a synced passkey matches only within the same ecosystem (e.g. iCloud Keychain across iPhone / Mac, Google Password Manager across Android / Chrome), so use the passphrase on devices from another ecosystem; the passphrase always works
 - The server persists nothing; `/api/relay` only forwards allow-listed endpoints: `steamcommunity.com/mobileconf/*`, plus `GenerateAccessTokenForApp` and `QueryTime` on `api.steampowered.com`
 
 ### Companion Tutorials

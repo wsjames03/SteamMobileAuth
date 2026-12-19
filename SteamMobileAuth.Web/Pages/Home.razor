@@ -27,7 +27,7 @@
     {
         <section class="card">
             <h2>设置保险库密码</h2>
-            <p class="hint">令牌密钥将用该密码加密后保存在这台设备上。忘记密码将无法恢复。</p>
+            <p class="hint">令牌密钥将用该密码加密后保存在这台设备上。忘记密码将无法恢复。解锁后可在页面底部设置 Passkey 解锁。</p>
             <input type="password" @bind="Passphrase" placeholder="密码（至少 6 位）" autocomplete="new-password" />
             <input type="password" @bind="PassphraseConfirm" placeholder="再输一次" autocomplete="new-password" />
             <div class="proxy-field">
@@ -42,6 +42,15 @@
     {
         <section class="card">
             <h2>解锁</h2>
+            @if (HasPasskey)
+            {
+                <button class="passkey-btn" @onclick="UnlockWithPasskey" disabled="@(Busy || PasskeyBusy)">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+                    @(PasskeyBusy ? "验证中…" : "用 Passkey 解锁")
+                </button>
+                <p class="hint">使用 Face ID / 指纹 / 设备锁，也可以输入密码解锁。</p>
+                <div class="divider"><span>或输入密码</span></div>
+            }
             <input type="password" @bind="Passphrase" placeholder="保险库密码" autocomplete="current-password"
                    @onkeydown="OnUnlockKey" />
             <div class="proxy-field">
@@ -49,11 +58,12 @@
                 <input @bind="ProxyInput" @bind:event="oninput" @bind:after="OnProxyChanged" placeholder="http://主机:端口" autocapitalize="off" autocomplete="off" spellcheck="false" />
             </div>
             @if (Error is not null) { <p class="error">@Error</p> }
-            <button @onclick="Unlock" disabled="@Busy">@(Busy ? "解锁中…" : "解锁")</button>
+            <button class="@(HasPasskey ? "ghost" : "")" @onclick="Unlock" disabled="@(Busy || PasskeyBusy)">@(Busy ? "解锁中…" : "解锁")</button>
         </section>
     }
     else
     {
+        @if (Error is not null) { <p class="error notice-err">@Error</p> }
         @if (Notice is not null) { <p class="hint notice">@Notice</p> }
         <section class="list">
             @if (Accounts.Count == 0)
@@ -132,7 +142,7 @@
                         <span class="acc-actions">
                             <button class="ghost small" @onclick="() => StartEditNote(a)">备注</button>
                             <button class="ghost small" @onclick="() => OpenConfirmations(a)">交易确认</button>
-                            <button class="ghost small" @onclick="() => Remove(a)">删除</button>
+                            <button class="ghost small" @onclick="() => AskRemove(a)">删除</button>
                         </span>
                         <span class="acc-actions">
                             <button class="icon-btn sm" disabled="@(idx == 0)" @onclick="() => MoveAccount(a, -1)" title="上移" aria-label="上移">
@@ -147,35 +157,63 @@
             }
         </section>
 
+        <section class="card security-card">
+            <h2>解锁方式</h2>
+            <p class="hint">
+                @if (HasPasskey)
+                {
+                    <text>已启用 Passkey 解锁（Face ID / 指纹 / 设备锁），密码仍可随时解锁。</text>
+                }
+                else if (PasskeySupported)
+                {
+                    <text>可添加 Passkey，登录时用 Face ID / 指纹 / 设备锁解锁，无需输入密码。</text>
+                }
+                else
+                {
+                    <text>当前设备或浏览器不支持 Passkey 解锁（需要 HTTPS 和较新的系统/浏览器）。</text>
+                }
+            </p>
+            @if (HasPasskey)
+            {
+                <button class="ghost" @onclick="DisablePasskey" disabled="@PasskeyBusy">@(PasskeyBusy ? "处理中…" : "关闭 Passkey 解锁")</button>
+            }
+            else if (PasskeySupported)
+            {
+                <button @onclick="EnablePasskey" disabled="@PasskeyBusy">@(PasskeyBusy ? "等待系统验证…" : "设置 Passkey 解锁")</button>
+            }
+        </section>
+
         @if (ConfAccount is not null)
         {
-            <section class="card conf-card">
-                <div class="conf-head">
-                    <h2>交易确认 · @ConfAccount.AccountName</h2>
-                    <button class="ghost small" @onclick="CloseConfirmations">关闭</button>
-                </div>
-                <button class="ghost" @onclick="LoadConfirmations" disabled="@ConfBusy">@(ConfBusy ? "处理中…" : "刷新列表")</button>
-                @if (ConfError is not null) { <p class="error">@ConfError</p> }
-                @if (ConfMessage is not null) { <p class="hint">@ConfMessage</p> }
-                @if (!ConfBusy && ConfError is null && Confs.Count == 0)
-                {
-                    <p class="hint">没有待确认的项目。</p>
-                }
-                @foreach (var c in Confs)
-                {
-                    <div class="conf">
-                        <div class="conf-title">@c.Headline</div>
-                        @if (c.Summary.Count > 0)
-                        {
-                            <div class="hint">@string.Join(" · ", c.Summary)</div>
-                        }
-                        <div class="row">
-                            <button @onclick="() => Respond(c, true)" disabled="@ConfBusy">接受</button>
-                            <button class="ghost" @onclick="() => Respond(c, false)" disabled="@ConfBusy">拒绝</button>
-                        </div>
+            <div class="modal-backdrop" @onclick="CloseConfirmations">
+                <div class="card modal conf-modal" @onclick:stopPropagation="true">
+                    <div class="conf-head">
+                        <h2>交易确认 · @ConfAccount.AccountName</h2>
+                        <button class="ghost small" @onclick="CloseConfirmations">关闭</button>
                     </div>
-                }
-            </section>
+                    <button class="ghost" @onclick="LoadConfirmations" disabled="@ConfBusy">@(ConfBusy ? "处理中…" : "刷新列表")</button>
+                    @if (ConfError is not null) { <p class="error">@ConfError</p> }
+                    @if (ConfMessage is not null) { <p class="hint">@ConfMessage</p> }
+                    @if (!ConfBusy && ConfError is null && Confs.Count == 0)
+                    {
+                        <p class="hint">没有待确认的项目。</p>
+                    }
+                    @foreach (var c in Confs)
+                    {
+                        <div class="conf">
+                            <div class="conf-title">@c.Headline</div>
+                            @if (c.Summary.Count > 0)
+                            {
+                                <div class="hint">@string.Join(" · ", c.Summary)</div>
+                            }
+                            <div class="row">
+                                <button @onclick="() => Respond(c, true)" disabled="@ConfBusy">接受</button>
+                                <button class="ghost" @onclick="() => Respond(c, false)" disabled="@ConfBusy">拒绝</button>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
         }
 
         }
@@ -187,7 +225,7 @@
         <div class="card modal add-modal" @onclick:stopPropagation="true">
             <h2>添加账号</h2>
             <label class="file-pick">
-                <span class="hint">从 maFiles 选择 .maFile 或 .zip 文件（可多选；zip 内可包含 .maFile 和 manifest.json，加密 zip 会提示输入密码；加密的 maFile 请同时选中 manifest.json）</span>
+                <span class="hint">从 maFiles 选择 .maFile、lock.json 或 .zip 文件（可多选；zip 内可包含 .maFile、manifest.json 和 lock.json，加密 zip 会提示输入密码）</span>
                 <!-- no accept: iOS Files greys out unknown extensions like .maFile; selection is validated by content instead -->
                 <InputFile OnChange="OnFilesSelected" multiple />
             </label>
@@ -209,20 +247,106 @@
 {
     <div class="modal-backdrop">
         <div class="card modal">
-            <h2>输入 maFile 密码</h2>
-            @if (PendingEncryptedFiles.Count == 1)
+            <h2>@(PendingLockJson is not null ? "解锁加密的 maFile" : "输入 maFile 密码")</h2>
+            @if (PendingLockJson is not null)
             {
-                <p class="hint">@PendingEncryptedFiles[0].FileName 已加密，请输入导出该 maFile 时设置的密码。</p>
+                @if (PendingEncryptedFiles.Count == 1)
+                {
+                    <p class="hint">@PendingEncryptedFiles[0].FileName 已加密，文件包含 SDA 的 lock.json，请输入解锁密钥。</p>
+                }
+                else
+                {
+                    <p class="hint">已选 @PendingEncryptedFiles.Count 个加密的 maFile，文件包含 SDA 的 lock.json，请输入解锁密钥。</p>
+                }
+                <p class="hint">
+                    @if (PendingLock!.HasProtectedRecovery)
+                    {
+                        <text>请输入恢复密钥（SDA-RECOVERY-1-…）和生成时设置的静态密码，或原文件加密口令。</text>
+                    }
+                    else if (PendingLock.HasRecovery && PendingLock.HasPassword)
+                    {
+                        <text>可输入恢复密钥（SDA-RECOVERY-1-…）、旧版解锁密码，或原文件加密口令。</text>
+                    }
+                    else if (PendingLock.HasRecovery)
+                    {
+                        <text>请输入恢复密钥（SDA-RECOVERY-1-…，可整段粘贴保存的恢复密钥文本），或原文件加密口令。</text>
+                    }
+                    else if (PendingLock.HasPassword)
+                    {
+                        <text>请输入旧版解锁密码，或原文件加密口令。</text>
+                    }
+                    else
+                    {
+                        <text>lock.json 中只有桌面端可用的方式（Windows Hello / YubiKey），请输入原文件加密口令。</text>
+                    }
+                </p>
             }
             else
             {
-                <p class="hint">已选 @PendingEncryptedFiles.Count 个加密的 maFile，请输入导出它们时设置的密码。</p>
+                @if (PendingEncryptedFiles.Count == 1)
+                {
+                    <p class="hint">@PendingEncryptedFiles[0].FileName 已加密，请输入导出该 maFile 时设置的密码。</p>
+                }
+                else
+                {
+                    <p class="hint">已选 @PendingEncryptedFiles.Count 个加密的 maFile，请输入导出它们时设置的密码。</p>
+                }
             }
-            <input type="password" @bind="ImportPassword" @onkeydown="OnImportPasswordKey" placeholder="maFile 密码" autocomplete="off" />
+            <input type="@(LockRecoveryOnly ? "text" : "password")" @bind="ImportPassword" @onkeydown="OnImportPasswordKey"
+                   placeholder="@ImportSecretPlaceholder" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+            @if (PendingLock is { HasRecovery: true })
+            {
+                <div class="row">
+                    <button class="ghost" @onclick="OpenQrScanner" disabled="@QrBusy">摄像头扫码</button>
+                    <label for="qr-image-input" class="btn-like">上传二维码图片</label>
+                </div>
+                <input id="qr-image-input" class="qr-file-input" type="file" accept="image/*"
+                       @ref="qrImageInput" @onchange="OnQrImageSelected" />
+            }
+            @if (ShowStaticPasswordField)
+            {
+                <input type="password" @bind="ImportStaticPassword" @onkeydown="OnImportPasswordKey"
+                       placeholder="静态密码（恢复密钥配套）" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+            }
             @if (ImportPasswordError is not null) { <p class="error">@ImportPasswordError</p> }
             <div class="row">
-                <button @onclick="ConfirmEncryptedImport" disabled="@ImportBusy">@(ImportBusy ? "解密中…" : "解密并导入")</button>
+                <button @onclick="ConfirmEncryptedImport" disabled="@ImportBusy">@(ImportBusy ? "解密中…" : (PendingLockJson is not null ? "解锁并导入" : "解密并导入"))</button>
                 <button class="ghost" @onclick="CancelEncryptedImport" disabled="@ImportBusy">取消</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ShowQrScanner)
+{
+    <div class="modal-backdrop">
+        <div class="card modal qr-modal">
+            <h2>扫描恢复密钥二维码</h2>
+            <p class="hint">将电脑上 SDA 显示的恢复密钥二维码（或保存的二维码图片）对准摄像头。</p>
+            <div class="qr-video-wrap">
+                <video @ref="qrVideo" class="qr-video" playsinline muted></video>
+            </div>
+            @if (QrError is not null) { <p class="error">@QrError</p> }
+            <div class="row">
+                <button class="ghost" @onclick="CloseQrScanner">取消</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (DeleteCandidate is not null)
+{
+    <div class="modal-backdrop" @onclick="CancelRemove">
+        <div class="card modal" @onclick:stopPropagation="true">
+            <h2>删除账号</h2>
+            <p class="hint">确定要删除 @(string.IsNullOrEmpty(DeleteCandidate.AccountName) ? "未命名账号" : DeleteCandidate.AccountName) 吗？删除后需要重新导入对应的 maFile 才能恢复。</p>
+            @if (DeleteCandidate.Hidden && !string.IsNullOrEmpty(DeleteCandidate.Note))
+            {
+                <p class="hint">备注：@DeleteCandidate.Note</p>
+            }
+            <div class="row">
+                <button class="danger" @onclick="ConfirmRemove">删除</button>
+                <button class="ghost" @onclick="CancelRemove">取消</button>
             </div>
         </div>
     </div>
@@ -274,26 +398,74 @@
     private string EditingNoteText = "";
     private SteamAccount? CopiedAccount;
     private CancellationTokenSource? _copiedCts;
+    private SteamAccount? DeleteCandidate;
+    private bool ShowQrScanner;
+    private bool QrBusy;
+    private string? QrError;
+    private ElementReference qrVideo;
+    private ElementReference qrImageInput;
+    private DotNetObjectReference<Home>? qrRef;
+
+    private sealed class QrDecodeResult
+    {
+        public bool Ok { get; set; }
+        public string? Text { get; set; }
+        public string? Error { get; set; }
+    }
     private SteamAccount? ConfAccount;
     private List<Confirmation> Confs = new();
     private string? ConfError;
     private string? ConfMessage;
     private bool ConfBusy;
+    private bool HasPasskey;
+    private bool PasskeySupported;
+    private bool PasskeyBusy;
+
+    private sealed class PasskeyState
+    {
+        public bool Enabled { get; set; }
+        public bool Supported { get; set; }
+    }
 
     private List<PendingEncryptedFile> PendingEncryptedFiles = new();
     private int PendingImportedCount;
     private List<string> PendingFailures = new();
     private bool ShowImportPassword;
     private string ImportPassword = "";
+    private string ImportStaticPassword = "";
     private string? ImportPasswordError;
     private bool ImportBusy;
     private string? Notice;
+    private string? PendingLockJson;
+    private LockInfo? PendingLock;
+
+    private sealed class LockInfo
+    {
+        public bool HasRecovery { get; set; }
+        public bool HasProtectedRecovery { get; set; }
+        public bool HasPassword { get; set; }
+    }
+
+    private bool LockRecoveryOnly => PendingLock is { HasRecovery: true, HasPassword: false };
+
+    private bool ShowStaticPasswordField => PendingLock is { HasProtectedRecovery: true };
+
+    private string ImportSecretPlaceholder =>
+        PendingLockJson is null ? "maFile 密码" :
+        PendingLock switch
+        {
+            { HasRecovery: true, HasPassword: true } => "恢复密钥 / 解锁密码 / 原文件口令",
+            { HasRecovery: true } => "恢复密钥（SDA-RECOVERY-1-…）",
+            { HasPassword: true } => "解锁密码（或原文件口令）",
+            _ => "原文件加密口令",
+        };
 
     private sealed record PendingEncryptedFile(string FileName, string Salt, string Iv, string Content);
 
     private sealed class ImportBatch
     {
         public List<string> Manifests = new();
+        public List<string> Locks = new();
         public List<(string FileName, string Content)> MaFiles = new();
         public List<string> Failures = new();
     }
@@ -314,7 +486,29 @@
         VaultBlob = await JS.InvokeAsync<string?>("steamVault.load");
         ProxyInput = await JS.InvokeAsync<string>("steamVault.loadProxy");
         Relay.ProxyUrl = ProxyInput.Trim();
+        await RefreshPasskeyState();
         State = string.IsNullOrEmpty(VaultBlob) ? UiState.Setup : UiState.Locked;
+    }
+
+    private async Task RefreshPasskeyState()
+    {
+        try
+        {
+            var st = await JS.InvokeAsync<PasskeyState>("steamVault.getPasskeyState");
+            HasPasskey = st.Enabled;
+            PasskeySupported = st.Supported;
+        }
+        catch
+        {
+            HasPasskey = false;
+            PasskeySupported = false;
+        }
+    }
+
+    private static string CleanJsMessage(string msg)
+    {
+        msg = msg.Trim();
+        return msg.StartsWith("Error: ") ? msg["Error: ".Length..] : msg;
     }
 
     private async Task OnProxyChanged()
@@ -347,14 +541,25 @@
         Busy = true;
         try
         {
-            await SaveAccounts();
-            State = UiState.Unlocked;
+            VaultBlob = await JS.InvokeAsync<string>("steamVault.createVault", Passphrase);
+            Passphrase = "";
             PassphraseConfirm = "";
+            State = UiState.Unlocked;
+            await RefreshPasskeyState();
             StateHasChanged();
-            await Start();
+            _ = Start();
         }
         catch (Exception ex) { Error = ex.Message; }
         finally { Busy = false; }
+    }
+
+    private async Task EnterUnlocked(string json)
+    {
+        Accounts = System.Text.Json.JsonSerializer.Deserialize<List<SteamAccount>>(json) ?? new();
+        State = UiState.Unlocked;
+        await RefreshPasskeyState();
+        StateHasChanged();
+        _ = Start();
     }
 
     private async Task Unlock()
@@ -364,24 +569,83 @@
         Busy = true;
         try
         {
-            var json = await JS.InvokeAsync<string>("steamVault.decrypt", Passphrase, VaultBlob);
-            Accounts = System.Text.Json.JsonSerializer.Deserialize<List<SteamAccount>>(json) ?? new();
-            State = UiState.Unlocked;
-            StateHasChanged();
-            await Start();
+            var json = await JS.InvokeAsync<string>("steamVault.unlockWithPassword", Passphrase, VaultBlob);
+            VaultBlob = await JS.InvokeAsync<string?>("steamVault.load");
+            Passphrase = "";
+            await EnterUnlocked(json);
         }
         catch (JSException ex) { Error = ex.Message.Contains("密码错误") ? "密码错误" : "解密失败"; }
         catch (Exception ex) { Error = ex.Message; }
         finally { Busy = false; }
     }
 
+    private async Task UnlockWithPasskey()
+    {
+        Error = null;
+        PasskeyBusy = true;
+        StateHasChanged();
+        try
+        {
+            var json = await JS.InvokeAsync<string>("steamVault.unlockWithPasskey");
+            Passphrase = "";
+            await EnterUnlocked(json);
+        }
+        catch (JSException ex)
+        {
+            string msg = ex.Message;
+            if (msg.Contains("已取消") || msg.Contains("NotAllowedError")) Error = "已取消 Passkey 验证，可重试或输入密码解锁。";
+            else if (msg.Contains("PRF")) Error = "此设备/浏览器不支持 Passkey PRF 扩展，请使用密码解锁。";
+            else if (msg.Contains("无法解锁")) Error = "该 Passkey 无法解锁此保险库（可能由其他设备生态创建），请使用密码解锁。";
+            else Error = "Passkey 解锁失败：" + CleanJsMessage(msg);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+        finally { PasskeyBusy = false; }
+    }
+
+    private async Task EnablePasskey()
+    {
+        Error = null;
+        Notice = null;
+        PasskeyBusy = true;
+        try
+        {
+            VaultBlob = await JS.InvokeAsync<string>("steamVault.enablePasskey");
+            await RefreshPasskeyState();
+            Notice = "已启用 Passkey 解锁。下次解锁可直接用 Face ID / 指纹 / 设备锁。";
+        }
+        catch (JSException ex)
+        {
+            string msg = ex.Message;
+            if (msg.Contains("已取消") || msg.Contains("NotAllowedError")) Notice = "已取消设置 Passkey。";
+            else if (msg.Contains("PRF")) Error = "此 Passkey 提供方不支持 PRF 扩展，无法用于解锁。";
+            else Error = "设置 Passkey 失败：" + CleanJsMessage(msg);
+        }
+        finally { PasskeyBusy = false; }
+    }
+
+    private async Task DisablePasskey()
+    {
+        Error = null;
+        Notice = null;
+        PasskeyBusy = true;
+        try
+        {
+            VaultBlob = await JS.InvokeAsync<string>("steamVault.disablePasskey");
+            await RefreshPasskeyState();
+            Notice = "已关闭 Passkey 解锁，现在只能用密码解锁。";
+        }
+        catch (JSException ex) { Error = "关闭 Passkey 失败：" + CleanJsMessage(ex.Message); }
+        finally { PasskeyBusy = false; }
+    }
+
     private async Task Start()
     {
-        OffsetSeconds = await SteamTime.GetOffsetSecondsAsync(Http);
-        UsingServerTime = OffsetSeconds != 0;
         _cts?.Cancel();
         _cts = new CancellationTokenSource();
         _ = TickLoop(_cts.Token);
+        OffsetSeconds = await SteamTime.GetOffsetSecondsAsync(Http);
+        UsingServerTime = OffsetSeconds != 0;
+        await InvokeAsync(StateHasChanged);
     }
 
     private async Task TickLoop(CancellationToken ct)
@@ -395,7 +659,7 @@
         catch (OperationCanceledException) { }
     }
 
-    private void Lock()
+    private async Task Lock()
     {
         _cts?.Cancel();
         Passphrase = "";
@@ -405,10 +669,12 @@
         Notice = null;
         EditingNoteAccount = null;
         CopiedAccount = null;
+        DeleteCandidate = null;
         CloseConfirmations();
         ClearPendingImport();
         ClearPendingZipImport();
         State = UiState.Locked;
+        try { await JS.InvokeVoidAsync("steamVault.lock"); } catch { }
     }
 
     private void CancelAdd()
@@ -446,12 +712,13 @@
 
                 string text = DecodeUtf8(bytes);
                 if (IsManifestFile(file.Name, text)) batch.Manifests.Add(text);
+                else if (IsLockFile(file.Name, text)) batch.Locks.Add(text);
                 else if (IsMaFileCandidate(file.Name, text)) batch.MaFiles.Add((file.Name, text));
             }
 
             if (zipInputs.Count == 0 && batch.MaFiles.Count == 0)
             {
-                Error = "请选择 .maFile 或 .zip 文件（加密的 maFile 请同时选择同目录下的 manifest.json）。";
+                Error = "请选择 .maFile、lock.json 或 .zip 文件（加密的 maFile 请同时选择同目录下的 manifest.json）。";
                 return;
             }
 
@@ -498,6 +765,47 @@
         fileName.Equals("manifest.json", StringComparison.OrdinalIgnoreCase) ||
         (fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && text.Contains("\"entries\""));
 
+    private static bool IsLockFile(string fileName, string text) =>
+        fileName.Equals("lock.json", StringComparison.OrdinalIgnoreCase) ||
+        (fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase) &&
+         text.Contains("\"methods\"") && !text.Contains("\"entries\""));
+
+    private static LockInfo? ParseLockInfo(string lockJson)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(lockJson);
+            var root = doc.RootElement;
+            if (root.ValueKind != System.Text.Json.JsonValueKind.Object ||
+                !root.TryGetProperty("methods", out var methods) ||
+                methods.ValueKind != System.Text.Json.JsonValueKind.Array)
+                return null;
+            var info = new LockInfo();
+            foreach (var m in methods.EnumerateArray())
+            {
+                if (m.ValueKind != System.Text.Json.JsonValueKind.Object ||
+                    !m.TryGetProperty("type", out var t))
+                    continue;
+                switch (t.GetString())
+                {
+                    case "recovery":
+                        info.HasRecovery = true;
+                        if (m.TryGetProperty("pwSalt", out var ps) &&
+                            ps.ValueKind == System.Text.Json.JsonValueKind.String &&
+                            !string.IsNullOrEmpty(ps.GetString()))
+                            info.HasProtectedRecovery = true;
+                        break;
+                    case "password": info.HasPassword = true; break;
+                }
+            }
+            return info;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private static bool IsMaFileCandidate(string fileName, string text) =>
         fileName.EndsWith(".mafile", StringComparison.OrdinalIgnoreCase) ||
         text.TrimStart().StartsWith("{") || MaFile.LooksEncrypted(text);
@@ -511,6 +819,10 @@
             if (IsManifestFile(name, text))
             {
                 batch.Manifests.Add(text);
+            }
+            else if (IsLockFile(name, text))
+            {
+                batch.Locks.Add(text);
             }
             else if (name.EndsWith(".mafile", StringComparison.OrdinalIgnoreCase) ||
                      text.TrimStart().StartsWith("{"))
@@ -794,6 +1106,18 @@
         PendingEncryptedFiles = pending;
         PendingImportedCount = imported;
         PendingFailures = failures;
+        PendingLockJson = null;
+        PendingLock = null;
+        foreach (var lj in batch.Locks)
+        {
+            var info = ParseLockInfo(lj);
+            if (info is null) continue;
+            PendingLockJson = lj;
+            PendingLock = info;
+            break;
+        }
+        if (batch.Locks.Count > 0 && PendingLockJson is null)
+            failures.Add("lock.json 解析失败");
         ImportPassword = "";
         ImportPasswordError = null;
         ShowImportPassword = true;
@@ -815,14 +1139,30 @@
     private async Task ConfirmEncryptedImport()
     {
         ImportPasswordError = null;
-        if (string.IsNullOrEmpty(ImportPassword)) { ImportPasswordError = "请输入密码"; return; }
+        if (string.IsNullOrEmpty(ImportPassword)) { ImportPasswordError = "请输入解锁密钥或密码"; return; }
         if (PendingEncryptedFiles.Count == 0) { CancelEncryptedImport(); return; }
 
         ImportBusy = true;
+        StateHasChanged();
         try
         {
+            // With lock.json present, the input is first treated as a recovery key / portable password.
+            // If it cannot unwrap lock.json, fall back to treating it as the raw SDA file passkey.
+            string filePassKey = ImportPassword;
+            if (PendingLockJson is not null)
+            {
+                try
+                {
+                    filePassKey = await JS.InvokeAsync<string>("steamVault.unlockLock", PendingLockJson, ImportPassword, ImportStaticPassword);
+                }
+                catch (JSException)
+                {
+                    filePassKey = ImportPassword;
+                }
+            }
+
             int ok = 0;
-            int wrongPassword = 0;
+            int failedDecrypt = 0;
             var failures = new List<string>(PendingFailures);
             foreach (var f in PendingEncryptedFiles)
             {
@@ -830,13 +1170,13 @@
                 {
                     // Browser WASM has no Aes.Create(); decryption runs in WebCrypto (same PBKDF2-SHA1/AES-CBC as SDA).
                     string plainJson = await JS.InvokeAsync<string>(
-                        "steamVault.decryptMaFile", ImportPassword, f.Salt, f.Iv, f.Content);
+                        "steamVault.decryptMaFile", filePassKey, f.Salt, f.Iv, f.Content);
                     await ImportAccount(MaFile.Parse(plainJson));
                     ok++;
                 }
                 catch (JSException ex)
                 {
-                    if (ex.Message.Contains("密码错误")) { wrongPassword++; failures.Add($"{f.FileName}（密码错误）"); }
+                    if (ex.Message.Contains("密码错误")) { failedDecrypt++; failures.Add($"{f.FileName}（解锁失败）"); }
                     else failures.Add($"{f.FileName}（解密失败）");
                 }
                 catch (Exception ex)
@@ -845,9 +1185,11 @@
                 }
             }
 
-            if (ok == 0 && wrongPassword == PendingEncryptedFiles.Count)
+            if (ok == 0 && failedDecrypt == PendingEncryptedFiles.Count)
             {
-                ImportPasswordError = "密码错误，无法解密该 maFile。";
+                ImportPasswordError = PendingLockJson is not null
+                    ? "解锁失败：恢复密钥/静态密码不正确，或 lock.json 与所选 maFiles 不匹配。"
+                    : "密码错误，无法解密该 maFile。";
                 return;
             }
 
@@ -865,6 +1207,79 @@
         ClearPendingImport();
     }
 
+    // ---------- Recovery key QR scanner ----------
+
+    private async Task OpenQrScanner()
+    {
+        if (!ShowImportPassword) return;
+        QrError = null;
+        ShowQrScanner = true;
+        StateHasChanged();
+        await Task.Delay(80);
+        QrBusy = true;
+        try
+        {
+            qrRef ??= DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("steamQr.start", qrVideo, qrRef);
+        }
+        catch (JSException ex)
+        {
+            QrError = CleanJsMessage(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            QrError = ex.Message;
+        }
+        finally
+        {
+            QrBusy = false;
+        }
+    }
+
+    private void CloseQrScanner()
+    {
+        _ = StopQrScannerAsync();
+    }
+
+    private async Task OnQrImageSelected(ChangeEventArgs e)
+    {
+        ImportPasswordError = null;
+        try
+        {
+            var res = await JS.InvokeAsync<QrDecodeResult>("steamQr.decodeImage", qrImageInput);
+            if (res is { Ok: true } && !string.IsNullOrEmpty(res.Text))
+                OnQrDecoded(res.Text);
+            else
+                ImportPasswordError = res?.Error ?? "图片中没有识别到二维码";
+        }
+        catch (JSException ex)
+        {
+            ImportPasswordError = CleanJsMessage(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            ImportPasswordError = ex.Message;
+        }
+        StateHasChanged();
+    }
+
+    private async Task StopQrScannerAsync()
+    {
+        ShowQrScanner = false;
+        QrError = null;
+        try { await JS.InvokeVoidAsync("steamQr.stop"); } catch { }
+    }
+
+    [JSInvokable]
+    public void OnQrDecoded(string text)
+    {
+        ImportPassword = (text ?? "").Trim();
+        ShowQrScanner = false;
+        QrError = null;
+        ImportPasswordError = null;
+        StateHasChanged();
+    }
+
     private void ClearPendingImport()
     {
         PendingEncryptedFiles = new();
@@ -872,7 +1287,11 @@
         PendingFailures = new();
         ShowImportPassword = false;
         ImportPassword = "";
+        ImportStaticPassword = "";
         ImportPasswordError = null;
+        PendingLockJson = null;
+        PendingLock = null;
+        _ = StopQrScannerAsync();
     }
 
     // ---------- Add / note ----------
@@ -939,8 +1358,22 @@
         await SaveAccounts();
     }
 
-    private async Task Remove(SteamAccount account)
+    private void AskRemove(SteamAccount account)
+{
+        Error = null;
+        DeleteCandidate = account;
+    }
+
+    private void CancelRemove()
     {
+        DeleteCandidate = null;
+    }
+
+    private async Task ConfirmRemove()
+    {
+        var account = DeleteCandidate;
+        DeleteCandidate = null;
+        if (account is null) return;
         if (ConfAccount == account) CloseConfirmations();
         if (EditingNoteAccount == account) CancelEditNote();
         if (CopiedAccount == account) CopiedAccount = null;
@@ -990,9 +1423,7 @@
     private async Task SaveAccounts()
     {
         var json = System.Text.Json.JsonSerializer.Serialize(Accounts);
-        var blob = await JS.InvokeAsync<string>("steamVault.encrypt", Passphrase, json);
-        await JS.InvokeVoidAsync("steamVault.save", blob);
-        VaultBlob = blob;
+        VaultBlob = await JS.InvokeAsync<string>("steamVault.save", json);
     }
 
     // ---------- Confirmations ----------
@@ -1075,5 +1506,7 @@
     {
         _cts?.Cancel();
         _copiedCts?.Cancel();
+        try { if (ShowQrScanner) _ = JS.InvokeVoidAsync("steamQr.stop"); } catch { }
+        qrRef?.Dispose();
     }
 }
