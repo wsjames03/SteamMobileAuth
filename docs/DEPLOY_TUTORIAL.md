@@ -247,17 +247,18 @@ caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
 
 1. **Steam 5 位码生成**：30 秒步长，与原版 SDA `GenerateSteamGuardCodeForTime` 交叉比对 2000 组 0 差异
 2. **导入**：粘贴 maFile JSON / 手填 `shared_secret` + 账号名；文件选择支持多选 `.maFile` 或 `.zip`（最多 100 个），zip 内可包含 `.maFile` 与 `manifest.json`，普通 zip 自动解压、加密 zip（ZipCrypto / AES-256）弹窗输入压缩包密码后解压；加密 maFile 自动识别并弹窗，支持多个加密 maFile 共用一个 `manifest.json`、输一次密码批量解密；`InputFile` 不设 `accept`（iOS Safari 会把未知扩展名 `.maFile` 置灰），改为按文件名/内容识别（zip 按魔数 `PK` 识别）
-3. **本地加密保险库**：PBKDF2-SHA256(210000) + AES-256-GCM → `localStorage`（key `steamVault.v1`），每次保存新随机 salt/iv；数据按 origin 隔离，换域名/端口/协议 = 新 origin 需重新导入
-4. **备注 / 排序 / 隐藏用户名 / 复制验证码**：备注可编辑；上下箭头排序保存进保险库；眼睛按钮隐藏用户名（有备注则放大显示在用户名位置，否则显示 `••••••`）；验证码一键复制
-5. **交易确认**：列确认项、接受/拒绝；AccessToken 过期自动用 RefreshToken 换新并回写保险库
-6. **校时**：经 `/api/relay` 调 `ITwoFactorService/QueryTime`，失败回退本机时间
-7. **代理与限流**：代理只在服务端通过 `PROXY_URL` 环境变量配置（不设=直连，忽略系统代理）；页面无代理输入框。`/api/relay` 按客户端 IP 限流 60 次/分钟（经 `X-Forwarded-For` 识别真实 IP，Caddy 回环代理默认可信），超限返回 429
-8. **Service Worker 更新**：install 缓存后 `skipWaiting()`，activate 清理旧缓存后 `clients.claim()`；新版发布后刷新一两次/重开 PWA 生效（首次从旧 SW 升级可 Ctrl+Shift+R 或注销 SW）
+3. **本地加密保险库**：v3 格式用随机 256 位 DEK 加密数据，DEK 分别由「密码 → PBKDF2-SHA256(600000 次)」、可选「Passkey PRF → HKDF-SHA256」和可选「恢复密钥 → HKDF-SHA256」派生的 KEK 用 AES-256-GCM 包裹；密文通过 AAD 绑定 vaultId 与修订号 `rev`（防篡改/防回滚），`localStorage` key 仍为 `steamVault.v1`，另用 `steamVault.meta` 记录最高修订号、`steamVault.v1.prev` 保存导入前快照；旧 v1/v2 保险库首次密码解锁（或 v2 经 Passkey 解锁后导出备份时输入密码）自动迁移；数据按 origin 隔离，换域名/端口/协议 = 新 origin 需重新导入
+4. **恢复密钥与离线加密备份（可选）**：创建保险库时可勾选同时生成恢复密钥（`SVA-RECOVERY-1-…`，仅展示一次，附二维码/复制）；解锁后可在顶部「设置」菜单（齿轮图标）生成/重新生成/移除。忘记密码时可在解锁页输入或扫描恢复密钥二维码重置密码（轮换 DEK、生成新恢复密钥、清除旧 Passkey）。「导出加密备份」需再次输入保险库密码并用独立备份口令（≥8 位、不能与保险库密码相同）重新加密；导入时严格校验文件头并比较 vaultId/rev 提示旧备份或不同保险库，自动保留导入前快照可撤销，导入后仍需输入该保险库密码解锁
+5. **备注 / 排序 / 隐藏用户名 / 复制验证码**：备注可编辑；上下箭头排序保存进保险库；眼睛按钮隐藏用户名（有备注则放大显示在用户名位置，否则显示 `••••••`）；验证码一键复制
+6. **交易确认**：列确认项、接受/拒绝；AccessToken 过期自动用 RefreshToken 换新并回写保险库
+7. **校时**：经 `/api/relay` 调 `ITwoFactorService/QueryTime`，失败回退本机时间
+8. **代理与限流**：代理只在服务端通过 `PROXY_URL` 环境变量配置（不设=直连，忽略系统代理）；页面无代理输入框。`/api/relay` 按客户端 IP 限流 60 次/分钟（经 `X-Forwarded-For` 识别真实 IP，Caddy 回环代理默认可信），超限返回 429
+9. **Service Worker 更新**：install 缓存后 `skipWaiting()`，activate 清理旧缓存后 `clients.claim()`；新版发布后刷新一两次/重开 PWA 生效（首次从旧 SW 升级可 Ctrl+Shift+R 或注销 SW）
 
 ### 未做 / 已知限制
 
 - **SDA Session 机制**：不是定时刷新，而是每次请求前检查 JWT `exp`。`AccessToken` 短效（~24h，以 exp 为准），过期用 `RefreshToken` 调 `GenerateAccessTokenForApp` 自动换新并回写保险库；`RefreshToken` 长效（数月~一年），过期或被吊销（登出所有设备/改密码）后只能回 SDA「Login again」刷新 session 再导出 maFile 导入
-- 不做新令牌绑定流程、不做二维码登录
+- 不做新令牌绑定流程
 - 浏览器 WASM 没有 `Aes.Create()`，网页内 maFile 解密走 `vault.js` 的 `steamVault.decryptMaFile`（WebCrypto PBKDF2-SHA1+AES-CBC，与 C# 版一致）
 - 导出加密 maFile 未实现（仅导入解密）
 

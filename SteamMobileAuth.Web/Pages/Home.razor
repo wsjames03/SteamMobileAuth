@@ -17,8 +17,14 @@
                         aria-label="@T("top.refresh")">
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
                 </button>
+                <button class="icon-btn sm" @onclick="Lock" title="@T("top.lock")" aria-label="@T("top.lock")">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                </button>
                 <div class="add-menu-wrap">
-                    <button class="ghost small top-add" @onclick="ToggleAddMenu" aria-haspopup="menu" aria-expanded="@(ShowAddMenu ? "true" : "false")">@T("top.add")</button>
+                    <button class="icon-btn sm" @onclick="ToggleAddMenu" title="@T("top.add")" aria-label="@T("top.add")"
+                            aria-haspopup="menu" aria-expanded="@(ShowAddMenu ? "true" : "false")">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
                     @if (ShowAddMenu)
                     {
                         <div class="add-menu-backdrop" @onclick="CloseAddMenu"></div>
@@ -38,7 +44,69 @@
                         </div>
                     }
                 </div>
-                <button class="ghost" @onclick="Lock">@T("top.lock")</button>
+                <div class="add-menu-wrap">
+                    <button class="icon-btn sm" @onclick="ToggleSettingsMenu"
+                            title="@T("settings.title")" aria-label="@T("settings.title")"
+                            aria-haspopup="menu" aria-expanded="@(ShowSettingsMenu ? "true" : "false")">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                    </button>
+                    @if (ShowSettingsMenu)
+                    {
+                        <div class="add-menu-backdrop" @onclick="CloseSettingsMenu"></div>
+                        <div class="add-menu settings-menu" role="menu" aria-label="@T("settings.title")">
+                            @if (HasPasskey)
+                            {
+                                <button class="add-menu-item" role="menuitem" @onclick="MenuDisablePasskey" disabled="@PasskeyBusy">
+                                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+                                    <span><strong>@(PasskeyBusy ? T("security.busy") : T("security.passkeyDisable"))</strong><small>@T("settings.passkeyOnDesc")</small></span>
+                                </button>
+                            }
+                            else if (PasskeySupported)
+                            {
+                                <button class="add-menu-item" role="menuitem" @onclick="MenuEnablePasskey" disabled="@PasskeyBusy">
+                                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+                                    <span><strong>@(PasskeyBusy ? T("security.passkeyEnableBusy") : T("security.passkeyEnable"))</strong><small>@T("settings.passkeyOffDesc")</small></span>
+                                </button>
+                            }
+                            else
+                            {
+                                <div class="add-menu-item is-disabled" role="menuitem" aria-disabled="true">
+                                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+                                    <span><strong>@T("settings.passkeyUnsupportedTitle")</strong><small>@T("security.passkeyUnsupported")</small></span>
+                                </div>
+                            }
+                            <div class="add-menu-divider"></div>
+                            @if (HasRecoveryKey)
+                            {
+                                <button class="add-menu-item" role="menuitem" @onclick="MenuGenerateRecoveryKey" disabled="@RecoveryKeyBusy">
+                                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+                                    <span><strong>@(RecoveryKeyBusy ? T("security.busy") : T("security.rkRegenerate"))</strong><small>@T("settings.rkOnDesc")</small></span>
+                                </button>
+                                <button class="add-menu-item" role="menuitem" @onclick="MenuRemoveRecoveryKey" disabled="@RecoveryKeyBusy">
+                                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+                                    <span><strong>@T("security.rkRemove")</strong><small>@T("settings.rkRemoveDesc")</small></span>
+                                </button>
+                            }
+                            else
+                            {
+                                <button class="add-menu-item" role="menuitem" @onclick="MenuGenerateRecoveryKey" disabled="@RecoveryKeyBusy">
+                                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+                                    <span><strong>@(RecoveryKeyBusy ? T("security.busy") : T("security.rkGenerate"))</strong><small>@T("settings.rkOffDesc")</small></span>
+                                </button>
+                            }
+                            <div class="add-menu-divider"></div>
+                            <button class="add-menu-item" role="menuitem" @onclick="MenuOpenBackupExport" disabled="@BackupExportBusy">
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                                <span><strong>@T("security.backupExport")</strong><small>@T("settings.backupExportDesc")</small></span>
+                            </button>
+                            <label for="backup-file-input" class="add-menu-item" role="menuitem">
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                                <span><strong>@T("security.backupImport")</strong><small>@T("settings.backupImportDesc")</small></span>
+                            </label>
+                            <InputFile id="backup-file-input" class="qr-file-input" OnChange="OnBackupFileSelected" />
+                        </div>
+                    }
+                </div>
             }
         </div>
         @if (Unlocked)
@@ -74,8 +142,17 @@
             <p class="hint">@T("setup.hint")</p>
             <input type="password" @bind="Passphrase" placeholder="@T("setup.pwPlaceholder")" autocomplete="new-password" />
             <input type="password" @bind="PassphraseConfirm" placeholder="@T("setup.pwConfirm")" autocomplete="new-password" />
-                        @if (Error is not null) { <p class="error">@Error</p> }
+            <label class="check-row">
+                <input type="checkbox" @bind="GenerateRecoveryKey" />
+                <span>@T("setup.recoveryLabel")</span>
+            </label>
+            <p class="hint">@T("setup.recoveryHint")</p>
+            @if (Error is not null) { <p class="error">@Error</p> }
             <button @onclick="CreateVault" disabled="@Busy">@T("common.create")</button>
+            <div class="vault-meta">
+                <label for="backup-file-input" class="link-btn">@T("setup.restoreLink")</label>
+                <InputFile id="backup-file-input" class="qr-file-input" OnChange="OnBackupFileSelected" />
+            </div>
         </section>
     }
     else if (State == UiState.Locked)
@@ -104,10 +181,21 @@
             }
             <input type="password" @bind="Passphrase" placeholder="@T("lock.pwPlaceholder")" autocomplete="current-password"
                    @onkeydown="OnUnlockKey" />
-                        @if (Error is not null) { <p class="error">@Error</p> }
+            @if (Error is not null) { <p class="error">@Error</p> }
+            @if (Notice is not null) { <p class="hint notice">@Notice</p> }
             <button class="@(HasPasskey ? "ghost" : "")" @onclick="Unlock" disabled="@(Busy || PasskeyBusy)">@(Busy ? T("lock.unlocking") : T("lock.title"))</button>
             <div class="vault-meta">
                 <p class="hint">@F("lock.lastUpdated", BuildTimeText)</p>
+                @if (HasRecoveryKey)
+                {
+                    <button class="link-btn" @onclick="OpenRecoveryReset" disabled="@Busy">@T("lock.recoveryResetLink")</button>
+                }
+                <label for="backup-file-input" class="link-btn">@T("lock.restoreBackupLink")</label>
+                <InputFile id="backup-file-input" class="qr-file-input" OnChange="OnBackupFileSelected" />
+                @if (HasPrevVault)
+                {
+                    <button class="link-btn" @onclick="RestorePrevVault" disabled="@Busy">@T("lock.restorePrevLink")</button>
+                }
                 <button class="link-btn" @onclick="OpenResetConfirm" disabled="@Busy">@T("lock.resetLink")</button>
             </div>
         </section>
@@ -219,32 +307,6 @@
                         </span>
                     </div>
                 </div>
-            }
-        </section>
-
-        <section class="card security-card">
-            <h2>@T("security.title")</h2>
-            <p class="hint">
-                @if (HasPasskey)
-                {
-                    <text>@T("security.passkeyOn")</text>
-                }
-                else if (PasskeySupported)
-                {
-                    <text>@T("security.passkeyAvailable")</text>
-                }
-                else
-                {
-                    <text>@T("security.passkeyUnsupported")</text>
-                }
-            </p>
-            @if (HasPasskey)
-            {
-                <button class="ghost" @onclick="DisablePasskey" disabled="@PasskeyBusy">@(PasskeyBusy ? T("security.busy") : T("security.passkeyDisable"))</button>
-            }
-            else if (PasskeySupported)
-            {
-                <button @onclick="EnablePasskey" disabled="@PasskeyBusy">@(PasskeyBusy ? T("security.passkeyEnableBusy") : T("security.passkeyEnable"))</button>
             }
         </section>
 
@@ -419,12 +481,106 @@
     </div>
 }
 
+@if (ShowRecoveryKey && RecoveryKeyShown is not null)
+{
+    <div class="modal-backdrop">
+        <div class="card modal rk-modal">
+            <h2>@T("rk.title")</h2>
+            <p class="error">@T("rk.warn")</p>
+            <div class="qr-box" @ref="qrRecoveryRef"></div>
+            <code class="rk-key">@RecoveryKeyShown</code>
+            <button class="ghost" @onclick="CopyRecoveryKey">@(RecoveryKeyCopied ? T("rk.copied") : T("rk.copy"))</button>
+            <label class="check-row">
+                <input type="checkbox" @bind="RecoveryKeySaved" />
+                <span>@T("rk.savedCheck")</span>
+            </label>
+            <button @onclick="AcknowledgeRecoveryKey" disabled="@(!RecoveryKeySaved)">@T("rk.continue")</button>
+        </div>
+    </div>
+}
+
+@if (ShowRecoveryReset)
+{
+    <div class="modal-backdrop" @onclick="CancelRecoveryReset">
+        <div class="card modal reset-modal" @onclick:stopPropagation="true">
+            <h2>@T("rreset.title")</h2>
+            <p class="hint">@T("rreset.hint")</p>
+            <textarea rows="2" @bind="RecoveryKeyInput" placeholder="@T("rreset.keyPlaceholder")"
+                      autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></textarea>
+            <div class="row">
+                <button class="ghost" @onclick='() => StartQrScannerAsync("vaultrecovery")' disabled="@QrBusy">@T("import.cameraScan")</button>
+                <label for="recovery-reset-qr-image" class="btn-like">@T("import.uploadQr")</label>
+            </div>
+            <input id="recovery-reset-qr-image" class="qr-file-input" type="file" accept="image/*"
+                   @ref="recoveryQrImageInput" @onchange="OnRecoveryResetQrImageSelected" />
+            <input type="password" @bind="NewPassphrase" placeholder="@T("rreset.newPw")" autocomplete="new-password" />
+            <input type="password" @bind="NewPassphraseConfirm" placeholder="@T("rreset.newPwConfirm")" autocomplete="new-password"
+                   @onkeydown="OnNewPassphraseKey" />
+            @if (RecoveryResetError is not null) { <p class="error">@RecoveryResetError</p> }
+            <div class="row">
+                <button @onclick="ConfirmRecoveryReset" disabled="@RecoveryResetBusy">@(RecoveryResetBusy ? T("rreset.busy") : T("rreset.submit"))</button>
+                <button class="ghost" @onclick="CancelRecoveryReset" disabled="@RecoveryResetBusy">@T("common.cancel")</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ShowBackupExport)
+{
+    <div class="modal-backdrop" @onclick="CancelBackupExport">
+        <div class="card modal" @onclick:stopPropagation="true">
+            <h2>@T("bexport.title")</h2>
+            <p class="hint">@T("bexport.hint")</p>
+            <input type="password" @bind="ExportVaultPassword" placeholder="@T("bexport.vaultPwPlaceholder")" autocomplete="current-password" />
+            <input type="password" @bind="BackupPassphrase" placeholder="@T("bexport.passPlaceholder")" autocomplete="new-password" />
+            <input type="password" @bind="BackupPassphraseConfirm" placeholder="@T("bexport.passConfirm")" autocomplete="new-password"
+                   @onkeydown="OnBackupExportKey" />
+            @if (BackupExportError is not null) { <p class="error">@BackupExportError</p> }
+            <div class="row">
+                <button @onclick="ConfirmBackupExport" disabled="@BackupExportBusy">@(BackupExportBusy ? T("bexport.busy") : T("bexport.submit"))</button>
+                <button class="ghost" @onclick="CancelBackupExport" disabled="@BackupExportBusy">@T("common.cancel")</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ShowBackupImport)
+{
+    <div class="modal-backdrop" @onclick="CancelBackupImport">
+        <div class="card modal" @onclick:stopPropagation="true">
+            <h2>@T("bimport.title")</h2>
+            @if (PendingBackupImport is null)
+            {
+                <p class="hint">@F("bimport.step1Hint", BackupImportFileName)</p>
+                <input type="password" @bind="BackupImportPassphrase" placeholder="@T("bimport.passPlaceholder")"
+                       autocomplete="off" @onkeydown="OnBackupImportKey" />
+                @if (BackupImportError is not null) { <p class="error">@BackupImportError</p> }
+                <div class="row">
+                    <button @onclick="ConfirmBackupDecrypt" disabled="@BackupImportBusy">@(BackupImportBusy ? T("bimport.busy") : T("bimport.decrypt"))</button>
+                    <button class="ghost" @onclick="CancelBackupImport" disabled="@BackupImportBusy">@T("common.cancel")</button>
+                </div>
+            }
+            else
+            {
+                <p class="hint">@F("bimport.confirmHint", ShortId(PendingBackupImport.Id), PendingBackupImport.Rev)</p>
+                <p class="hint">@BackupImportWarning</p>
+                <p class="hint">@T("bimport.confirmNote")</p>
+                @if (BackupImportError is not null) { <p class="error">@BackupImportError</p> }
+                <div class="row">
+                    <button class="danger" @onclick="ConfirmBackupImport" disabled="@BackupImportBusy">@T("bimport.confirmBtn")</button>
+                    <button class="ghost" @onclick="CancelBackupImport" disabled="@BackupImportBusy">@T("common.cancel")</button>
+                </div>
+            }
+        </div>
+    </div>
+}
+
 @if (ShowQrScanner)
 {
     <div class="modal-backdrop">
         <div class="card modal qr-modal">
-            <h2>@(QrMode == "add" ? T("qr.add.title") : QrMode == "qrlogin" ? T("qr.qrlogin.title") : T("qr.recovery.title"))</h2>
-            <p class="hint">@(QrMode == "add" ? T("qr.add.hint") : QrMode == "qrlogin" ? T("qr.qrlogin.hint") : T("qr.recovery.hint"))</p>
+            <h2>@(QrMode == "add" ? T("qr.add.title") : QrMode == "qrlogin" ? T("qr.qrlogin.title") : QrMode == "vaultrecovery" ? T("qr.vaultrecovery.title") : T("qr.recovery.title"))</h2>
+            <p class="hint">@(QrMode == "add" ? T("qr.add.hint") : QrMode == "qrlogin" ? T("qr.qrlogin.hint") : QrMode == "vaultrecovery" ? T("qr.vaultrecovery.hint") : T("qr.recovery.hint"))</p>
             <div class="qr-video-wrap">
                 <video @ref="qrVideo" class="qr-video" playsinline muted></video>
             </div>
@@ -553,6 +709,7 @@
     private bool UsingServerTime;
     private bool ShowAdd;
     private bool ShowAddMenu;
+    private bool ShowSettingsMenu;
     private string AddMode = "mafile";
     private string MaFileText = "";
     private string ManualName = "";
@@ -641,6 +798,74 @@
             _ => T("import.secret.filePw"),
         };
 
+    private bool GenerateRecoveryKey;
+    private bool HasRecoveryKey;
+    private bool HasPrevVault;
+    private bool RecoveryKeyBusy;
+    private bool ShowRecoveryKey;
+    private string? RecoveryKeyShown;
+    private string RecoveryKeyContext = "";
+    private bool RecoveryKeySaved;
+    private bool RecoveryKeyCopied;
+    private ElementReference qrRecoveryRef;
+
+    private bool ShowRecoveryReset;
+    private string RecoveryKeyInput = "";
+    private string NewPassphrase = "";
+    private string NewPassphraseConfirm = "";
+    private string? RecoveryResetError;
+    private bool RecoveryResetBusy;
+    private ElementReference recoveryQrImageInput;
+
+    private bool ShowBackupExport;
+    private string ExportVaultPassword = "";
+    private string BackupPassphrase = "";
+    private string BackupPassphraseConfirm = "";
+    private string? BackupExportError;
+    private bool BackupExportBusy;
+
+    private bool ShowBackupImport;
+    private string BackupImportText = "";
+    private string BackupImportFileName = "";
+    private string BackupImportPassphrase = "";
+    private string? BackupImportError;
+    private bool BackupImportBusy;
+    private string BackupImportWarning = "";
+    private PendingVault? PendingBackupImport;
+
+    private sealed class VaultOpResult
+    {
+        public string Blob { get; set; } = "";
+        public string? RecoveryKey { get; set; }
+    }
+
+    private sealed class VaultSummary
+    {
+        public bool Exists { get; set; }
+        public int V { get; set; }
+        public string Id { get; set; } = "";
+        public int Rev { get; set; }
+    }
+
+    private sealed class BackupInspectResult
+    {
+        public bool Ok { get; set; }
+        public string? Error { get; set; }
+    }
+
+    private sealed class BackupOpenResult
+    {
+        public string Blob { get; set; } = "";
+        public string Id { get; set; } = "";
+        public int Rev { get; set; }
+        public bool HasRecoveryKey { get; set; }
+        public bool HasPasskey { get; set; }
+    }
+
+    private sealed record PendingVault(string Blob, string Id, int Rev);
+
+    private static string ShortId(string id) => id.Length <= 10 ? id : id[..4] + "…" + id[^4..];
+
     private sealed record PendingEncryptedFile(string FileName, string Salt, string Iv, string Content);
 
     private sealed class ImportBatch
@@ -674,7 +899,22 @@
 
         VaultBlob = await JS.InvokeAsync<string?>("steamVault.load");
         await RefreshPasskeyState();
+        await RefreshVaultFlags();
         State = string.IsNullOrEmpty(VaultBlob) ? UiState.Setup : UiState.Locked;
+    }
+
+    private async Task RefreshVaultFlags()
+    {
+        try
+        {
+            HasRecoveryKey = !string.IsNullOrEmpty(VaultBlob) && await JS.InvokeAsync<bool>("steamVault.hasRecoveryKey", VaultBlob);
+            HasPrevVault = await JS.InvokeAsync<bool>("steamVault.hasPrev");
+        }
+        catch
+        {
+            HasRecoveryKey = false;
+            HasPrevVault = false;
+        }
     }
 
     private async Task OnLanguageChanged(ChangeEventArgs e)
@@ -716,6 +956,8 @@
     private async Task RefreshTime()
     {
         if (TimeRefreshing) return;
+        Notice = null;
+        Error = null;
         TimeRefreshing = true;
         try
         {
@@ -782,6 +1024,9 @@
             Passphrase = "";
             PassphraseConfirm = "";
             HasPasskey = false;
+            HasRecoveryKey = false;
+            HasPrevVault = false;
+            GenerateRecoveryKey = false;
             Notice = null;
             Error = null;
             State = UiState.Setup;
@@ -800,10 +1045,51 @@
     {
         CloseConfirmations();
         Error = null;
+        ShowSettingsMenu = false;
         ShowAddMenu = !ShowAddMenu;
     }
 
     private void CloseAddMenu() => ShowAddMenu = false;
+
+    private void ToggleSettingsMenu()
+    {
+        CloseConfirmations();
+        Error = null;
+        ShowAddMenu = false;
+        ShowSettingsMenu = !ShowSettingsMenu;
+    }
+
+    private void CloseSettingsMenu() => ShowSettingsMenu = false;
+
+    private async Task MenuEnablePasskey()
+    {
+        ShowSettingsMenu = false;
+        await EnablePasskey();
+    }
+
+    private async Task MenuDisablePasskey()
+    {
+        ShowSettingsMenu = false;
+        await DisablePasskey();
+    }
+
+    private async Task MenuGenerateRecoveryKey()
+    {
+        ShowSettingsMenu = false;
+        await GenerateRecoveryKeyFromCard();
+    }
+
+    private async Task MenuRemoveRecoveryKey()
+    {
+        ShowSettingsMenu = false;
+        await RemoveRecoveryKeyFromCard();
+    }
+
+    private void MenuOpenBackupExport()
+    {
+        ShowSettingsMenu = false;
+        OpenBackupExport();
+    }
 
     private void AddFromMenu(string mode)
     {
@@ -833,13 +1119,18 @@
         Busy = true;
         try
         {
-            VaultBlob = await JS.InvokeAsync<string>("steamVault.createVault", Passphrase);
+            var res = await JS.InvokeAsync<VaultOpResult>("steamVault.createVault", Passphrase, GenerateRecoveryKey);
+            VaultBlob = res.Blob;
             Passphrase = "";
             PassphraseConfirm = "";
+            GenerateRecoveryKey = false;
             State = UiState.Unlocked;
             await RefreshPasskeyState();
+            await RefreshVaultFlags();
             StateHasChanged();
             _ = Start();
+            if (!string.IsNullOrEmpty(res.RecoveryKey))
+                await ShowRecoveryKeyModalAsync(res.RecoveryKey!, "create");
         }
         catch (Exception ex) { Error = Tr(ex.Message); }
         finally { Busy = false; }
@@ -850,6 +1141,7 @@
         Accounts = System.Text.Json.JsonSerializer.Deserialize<List<SteamAccount>>(json) ?? new();
         State = UiState.Unlocked;
         await RefreshPasskeyState();
+        await RefreshVaultFlags();
         StateHasChanged();
         _ = Start();
     }
@@ -866,7 +1158,13 @@
             Passphrase = "";
             await EnterUnlocked(json);
         }
-        catch (JSException ex) { Error = ex.Message.Contains("密码错误") ? T("err.wrongPassword") : T("err.decryptFailed"); }
+        catch (JSException ex)
+        {
+            if (ex.Message.Contains("密码错误")) Error = T("err.wrongPassword");
+            else if (ex.Message.Contains("回退") || ex.Message.Contains("格式无效") || ex.Message.Contains("版本"))
+                Error = Tr(CleanJsMessage(ex.Message));
+            else Error = T("err.decryptFailed");
+        }
         catch (Exception ex) { Error = Tr(ex.Message); }
         finally { Busy = false; }
     }
@@ -888,6 +1186,7 @@
             if (msg.Contains("已取消") || msg.Contains("NotAllowedError")) Error = T("err.passkeyCancelled");
             else if (msg.Contains("PRF")) Error = T("err.passkeyNoPrf");
             else if (msg.Contains("无法解锁")) Error = T("err.passkeyWrongDevice");
+            else if (msg.Contains("回退") || msg.Contains("格式无效")) Error = Tr(CleanJsMessage(msg));
             else Error = F("err.passkeyFailed", Tr(CleanJsMessage(msg)));
         }
         catch (Exception ex) { Error = Tr(ex.Message); }
@@ -930,6 +1229,368 @@
         finally { PasskeyBusy = false; }
     }
 
+    // ---------- Recovery key management ----------
+
+    private async Task ShowRecoveryKeyModalAsync(string key, string context)
+    {
+        RecoveryKeyShown = key;
+        RecoveryKeyContext = context;
+        RecoveryKeySaved = false;
+        RecoveryKeyCopied = false;
+        ShowRecoveryKey = true;
+        StateHasChanged();
+        await Task.Delay(60);
+        try { await JS.InvokeVoidAsync("steamQrGen.render", qrRecoveryRef, key); } catch { }
+        StateHasChanged();
+    }
+
+    private async Task CopyRecoveryKey()
+    {
+        if (string.IsNullOrEmpty(RecoveryKeyShown)) return;
+        bool ok = false;
+        try { ok = await JS.InvokeAsync<bool>("steamVault.copyText", RecoveryKeyShown); } catch { }
+        RecoveryKeyCopied = ok;
+        if (!ok) Error = T("notice.copiedFailed");
+        StateHasChanged();
+    }
+
+    private void AcknowledgeRecoveryKey()
+    {
+        if (!RecoveryKeySaved) return;
+        string ctx = RecoveryKeyContext;
+        ShowRecoveryKey = false;
+        RecoveryKeyShown = null;
+        RecoveryKeyContext = "";
+        RecoveryKeySaved = false;
+        RecoveryKeyCopied = false;
+        if (ctx == "reset") Notice = T("notice.pwReset");
+        else if (ctx == "gen") Notice = T("notice.rkGenerated");
+        else if (ctx == "regen") Notice = T("notice.rkRegenerated");
+        StateHasChanged();
+    }
+
+    private async Task GenerateRecoveryKeyFromCard()
+    {
+        if (RecoveryKeyBusy) return;
+        Error = null;
+        Notice = null;
+        bool had = HasRecoveryKey;
+        RecoveryKeyBusy = true;
+        try
+        {
+            var res = await JS.InvokeAsync<VaultOpResult>("steamVault.setRecoveryKey");
+            VaultBlob = res.Blob;
+            await RefreshVaultFlags();
+            if (!string.IsNullOrEmpty(res.RecoveryKey))
+                await ShowRecoveryKeyModalAsync(res.RecoveryKey!, had ? "regen" : "gen");
+        }
+        catch (JSException ex) { Error = Tr(CleanJsMessage(ex.Message)); }
+        catch (Exception ex) { Error = Tr(ex.Message); }
+        finally { RecoveryKeyBusy = false; }
+    }
+
+    private async Task RemoveRecoveryKeyFromCard()
+    {
+        if (RecoveryKeyBusy) return;
+        Error = null;
+        Notice = null;
+        RecoveryKeyBusy = true;
+        try
+        {
+            VaultBlob = await JS.InvokeAsync<string>("steamVault.removeRecoveryKey");
+            await RefreshVaultFlags();
+            Notice = T("notice.rkRemoved");
+        }
+        catch (JSException ex) { Error = Tr(CleanJsMessage(ex.Message)); }
+        catch (Exception ex) { Error = Tr(ex.Message); }
+        finally { RecoveryKeyBusy = false; }
+    }
+
+    // ---------- Recovery key password reset ----------
+
+    private void OpenRecoveryReset()
+    {
+        Error = null;
+        Notice = null;
+        RecoveryKeyInput = "";
+        NewPassphrase = "";
+        NewPassphraseConfirm = "";
+        RecoveryResetError = null;
+        RecoveryResetBusy = false;
+        ShowRecoveryReset = true;
+    }
+
+    private void CancelRecoveryReset()
+    {
+        if (RecoveryResetBusy) return;
+        ShowRecoveryReset = false;
+        RecoveryKeyInput = "";
+        NewPassphrase = "";
+        NewPassphraseConfirm = "";
+        RecoveryResetError = null;
+        if (ShowQrScanner && QrMode == "vaultrecovery") _ = StopQrScannerAsync();
+    }
+
+    private void OnNewPassphraseKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") _ = ConfirmRecoveryReset();
+    }
+
+    private async Task ConfirmRecoveryReset()
+    {
+        RecoveryResetError = null;
+        if (string.IsNullOrWhiteSpace(RecoveryKeyInput)) { RecoveryResetError = T("err.recoveryKeyRequired"); return; }
+        if (NewPassphrase.Length < 6) { RecoveryResetError = T("err.pwTooShort"); return; }
+        if (NewPassphrase != NewPassphraseConfirm) { RecoveryResetError = T("err.pwMismatch"); return; }
+        RecoveryResetBusy = true;
+        StateHasChanged();
+        try
+        {
+            if (ShowQrScanner) await StopQrScannerAsync();
+            var res = await JS.InvokeAsync<VaultOpResult>("steamVault.resetWithRecoveryKey", VaultBlob, RecoveryKeyInput, NewPassphrase);
+            VaultBlob = res.Blob;
+            ShowRecoveryReset = false;
+            RecoveryKeyInput = "";
+            NewPassphrase = "";
+            NewPassphraseConfirm = "";
+            Passphrase = "";
+            await RefreshPasskeyState();
+            await RefreshVaultFlags();
+            if (!string.IsNullOrEmpty(res.RecoveryKey))
+                await ShowRecoveryKeyModalAsync(res.RecoveryKey!, "reset");
+        }
+        catch (JSException ex) { RecoveryResetError = Tr(CleanJsMessage(ex.Message)); }
+        catch (Exception ex) { RecoveryResetError = Tr(ex.Message); }
+        finally
+        {
+            RecoveryResetBusy = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OnRecoveryResetQrImageSelected(ChangeEventArgs e)
+    {
+        RecoveryResetError = null;
+        try
+        {
+            var res = await JS.InvokeAsync<QrDecodeResult>("steamQr.decodeImage", recoveryQrImageInput);
+            if (res is { Ok: true } && !string.IsNullOrEmpty(res.Text))
+                RecoveryKeyInput = res.Text;
+            else
+                RecoveryResetError = res?.Error is { } er ? Tr(er) : T("err.qrNoCode");
+        }
+        catch (JSException ex) { RecoveryResetError = Tr(CleanJsMessage(ex.Message)); }
+        catch (Exception ex) { RecoveryResetError = Tr(ex.Message); }
+        StateHasChanged();
+    }
+
+    // ---------- Offline encrypted backup export / import ----------
+
+    private void OpenBackupExport()
+    {
+        Error = null;
+        Notice = null;
+        ExportVaultPassword = "";
+        BackupPassphrase = "";
+        BackupPassphraseConfirm = "";
+        BackupExportError = null;
+        BackupExportBusy = false;
+        ShowBackupExport = true;
+    }
+
+    private void CancelBackupExport()
+    {
+        if (BackupExportBusy) return;
+        ShowBackupExport = false;
+        ExportVaultPassword = "";
+        BackupPassphrase = "";
+        BackupPassphraseConfirm = "";
+        BackupExportError = null;
+    }
+
+    private void OnBackupExportKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") _ = ConfirmBackupExport();
+    }
+
+    private async Task ConfirmBackupExport()
+    {
+        BackupExportError = null;
+        if (string.IsNullOrEmpty(ExportVaultPassword)) { BackupExportError = T("lock.pwRequired"); return; }
+        if (BackupPassphrase.Length < 8) { BackupExportError = T("err.backupPwTooShort"); return; }
+        if (BackupPassphrase != BackupPassphraseConfirm) { BackupExportError = T("err.pwMismatch"); return; }
+        if (BackupPassphrase == ExportVaultPassword) { BackupExportError = T("err.backupPwSame"); return; }
+        BackupExportBusy = true;
+        StateHasChanged();
+        try
+        {
+            string backup = await JS.InvokeAsync<string>("steamVault.createBackup", ExportVaultPassword, BackupPassphrase);
+            string name = $"steam-vault-backup-{DateTime.Now:yyyyMMdd-HHmm}.json";
+            await JS.InvokeVoidAsync("steamVault.downloadText", name, backup);
+            // A legacy v2 vault unlocked via Passkey is upgraded to v3 during export.
+            VaultBlob = await JS.InvokeAsync<string?>("steamVault.load") ?? VaultBlob;
+            await RefreshVaultFlags();
+            ExportVaultPassword = "";
+            BackupPassphrase = "";
+            BackupPassphraseConfirm = "";
+            ShowBackupExport = false;
+            Notice = T("notice.backupExported");
+        }
+        catch (JSException ex) { BackupExportError = Tr(CleanJsMessage(ex.Message)); }
+        catch (Exception ex) { BackupExportError = Tr(ex.Message); }
+        finally
+        {
+            BackupExportBusy = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OnBackupFileSelected(InputFileChangeEventArgs e)
+    {
+        ShowSettingsMenu = false;
+        ShowAddMenu = false;
+        Error = null;
+        Notice = null;
+        try
+        {
+            const int maxSize = 2 * 1024 * 1024;
+            if (e.File.Size > maxSize) { Error = T("err.backupFileTooLarge"); return; }
+            await using var stream = e.File.OpenReadStream(maxSize);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            string text = DecodeUtf8(ms.ToArray());
+            var check = await JS.InvokeAsync<BackupInspectResult>("steamVault.inspectBackup", text);
+            if (check is not { Ok: true })
+            {
+                Error = T("err.backupFileInvalid") + (string.IsNullOrEmpty(check?.Error) ? "" : "：" + Tr(check!.Error));
+                return;
+            }
+            BackupImportText = text;
+            BackupImportFileName = e.File.Name;
+            BackupImportPassphrase = "";
+            BackupImportError = null;
+            BackupImportBusy = false;
+            BackupImportWarning = "";
+            PendingBackupImport = null;
+            ShowBackupImport = true;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Error = Tr(ex.Message);
+        }
+    }
+
+    private void OnBackupImportKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") _ = ConfirmBackupDecrypt();
+    }
+
+    private void CancelBackupImport()
+    {
+        if (BackupImportBusy) return;
+        ShowBackupImport = false;
+        PendingBackupImport = null;
+        BackupImportText = "";
+        BackupImportFileName = "";
+        BackupImportPassphrase = "";
+        BackupImportError = null;
+        BackupImportWarning = "";
+    }
+
+    private async Task ConfirmBackupDecrypt()
+    {
+        BackupImportError = null;
+        if (string.IsNullOrEmpty(BackupImportPassphrase)) { BackupImportError = T("err.backupPassRequired"); return; }
+        BackupImportBusy = true;
+        StateHasChanged();
+        try
+        {
+            var res = await JS.InvokeAsync<BackupOpenResult>("steamVault.openBackup", BackupImportText, BackupImportPassphrase);
+            var cur = await JS.InvokeAsync<VaultSummary>("steamVault.summarize", VaultBlob);
+            PendingBackupImport = new PendingVault(res.Blob, res.Id, res.Rev);
+            if (cur is not { Exists: true })
+                BackupImportWarning = T("bimport.confirmWarnNoVault");
+            else if (cur.V != 3 || cur.Id != res.Id)
+                BackupImportWarning = T("bimport.confirmWarnDiff");
+            else if (res.Rev < cur.Rev)
+                BackupImportWarning = F("bimport.confirmWarnOlder", res.Rev, cur.Rev);
+            else if (res.Rev > cur.Rev)
+                BackupImportWarning = F("bimport.confirmWarnNewer", res.Rev, cur.Rev);
+            else
+                BackupImportWarning = T("bimport.confirmWarnSame");
+        }
+        catch (JSException ex) { BackupImportError = Tr(CleanJsMessage(ex.Message)); }
+        catch (Exception ex) { BackupImportError = Tr(ex.Message); }
+        finally
+        {
+            BackupImportBusy = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ConfirmBackupImport()
+    {
+        if (PendingBackupImport is null) return;
+        BackupImportBusy = true;
+        BackupImportError = null;
+        StateHasChanged();
+        try
+        {
+            await JS.InvokeVoidAsync("steamVault.lock");
+            VaultBlob = await JS.InvokeAsync<string>("steamVault.replaceVault", PendingBackupImport.Blob);
+            _cts?.Cancel();
+            Accounts = new();
+            Passphrase = "";
+            PassphraseConfirm = "";
+            Error = null;
+            ShowAdd = false;
+            ShowAddMenu = false;
+            ShowSettingsMenu = false;
+            CloseConfirmations();
+            CloseQrLoginConfirm();
+            ClearPendingImport();
+            ClearPendingZipImport();
+            ShowBackupImport = false;
+            PendingBackupImport = null;
+            BackupImportText = "";
+            BackupImportPassphrase = "";
+            BackupImportWarning = "";
+            State = UiState.Locked;
+            Notice = T("notice.backupImported");
+            await RefreshPasskeyState();
+            await RefreshVaultFlags();
+        }
+        catch (JSException ex) { BackupImportError = Tr(CleanJsMessage(ex.Message)); }
+        catch (Exception ex) { BackupImportError = Tr(ex.Message); }
+        finally
+        {
+            BackupImportBusy = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task RestorePrevVault()
+    {
+        Error = null;
+        Notice = null;
+        Busy = true;
+        try
+        {
+            await JS.InvokeVoidAsync("steamVault.lock");
+            VaultBlob = await JS.InvokeAsync<string>("steamVault.restorePrev");
+            Accounts = new();
+            Passphrase = "";
+            State = UiState.Locked;
+            Notice = T("notice.prevRestored");
+            await RefreshPasskeyState();
+            await RefreshVaultFlags();
+        }
+        catch (JSException ex) { Error = Tr(CleanJsMessage(ex.Message)); }
+        catch (Exception ex) { Error = Tr(ex.Message); }
+        finally { Busy = false; }
+    }
+
     private async Task Start()
     {
         _cts?.Cancel();
@@ -955,6 +1616,7 @@
     private async Task Lock()
     {
         ShowAddMenu = false;
+        ShowSettingsMenu = false;
         _cts?.Cancel();
         Passphrase = "";
         PassphraseConfirm = "";
@@ -971,6 +1633,10 @@
         CloseQrLoginConfirm();
         ClearPendingImport();
         ClearPendingZipImport();
+        CancelBackupExport();
+        CancelRecoveryReset();
+        if (ShowBackupImport) { PendingBackupImport = null; ShowBackupImport = false; BackupImportText = ""; BackupImportPassphrase = ""; BackupImportError = null; BackupImportWarning = ""; }
+        if (ShowQrScanner) _ = StopQrScannerAsync();
         State = UiState.Locked;
         try { await JS.InvokeVoidAsync("steamVault.lock"); } catch { }
     }
@@ -1735,6 +2401,16 @@
         if (QrMode == "qrlogin")
         {
             _ = InvokeAsync(() => HandleQrLoginTextAsync(text));
+            return;
+        }
+        if (QrMode == "vaultrecovery")
+        {
+            RecoveryKeyInput = text;
+            ShowQrScanner = false;
+            QrError = null;
+            RecoveryResetError = null;
+            _ = StopQrScannerAsync();
+            StateHasChanged();
             return;
         }
         ImportPassword = text;

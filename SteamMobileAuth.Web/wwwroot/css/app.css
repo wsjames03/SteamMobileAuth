@@ -55,7 +55,6 @@ html, body {
     min-height: 36px;
 }
 .topbar-main .title { font-size: 18px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.top-add { flex-shrink: 0; white-space: nowrap; }
 .refresh-btn { flex-shrink: 0; }
 .topbar-status {
     display: flex;
@@ -241,7 +240,6 @@ button.icon-btn.sm { width: 36px; height: 36px; min-width: 36px; }
     margin: 2px 0;
 }
 .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: #2a3f55; }
-.security-card { margin-top: 14px; }
 .proxy-field { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 .notice { color: var(--ok); margin: 0 2px 12px; word-break: break-word; }
 
@@ -329,3 +327,28 @@ button.danger { background: var(--danger); color: #2a0f0f; }
 .count { color: var(--muted); font-size: 14px; }
 .bar { height: 4px; background: #2a3f55; border-radius: 2px; margin-top: 10px; overflow: hidden; }
 .bar-fill { height: 100%; background: var(--accent); transition: width .25s linear; }
+.check-row { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--text); line-height: 1.45; cursor: pointer; }
+.check-row input[type="checkbox"] { width: 18px; height: 18px; min-width: 18px; margin: 1px 0 0; padding: 0; accent-color: var(--accent); }
+label.link-btn { cursor: pointer; }
+.qr-box { width: 100%; max-width: 260px; margin: 0 auto; background: #fff; border-radius: 8px; padding: 8px; }
+.qr-box svg { display: block; width: 100%; height: auto; }
+.rk-key {
+    display: block;
+    font-family: ui-monospace, "SF Mono", Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    word-break: break-all;
+    background: var(--bg);
+    border: 1px solid #2a3f55;
+    border-radius: 8px;
+    padding: 10px 12px;
+    text-align: center;
+    -webkit-user-select: all;
+    user-select: all;
+}
+.rk-modal, .reset-modal { max-height: calc(100dvh - 32px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+.add-menu-divider { height: 1px; background: #2a3f55; margin: 4px 6px; flex-shrink: 0; }
+.add-menu-item.is-disabled { opacity: .55; cursor: default; }
+label.add-menu-item { cursor: pointer; }
+.settings-menu { width: min(300px, calc(100vw - 28px)); max-height: calc(100dvh - 120px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
