@@ -74,11 +74,7 @@
             <p class="hint">@T("setup.hint")</p>
             <input type="password" @bind="Passphrase" placeholder="@T("setup.pwPlaceholder")" autocomplete="new-password" />
             <input type="password" @bind="PassphraseConfirm" placeholder="@T("setup.pwConfirm")" autocomplete="new-password" />
-            <div class="proxy-field">
-                <span class="hint">@T("proxy.hint")</span>
-                <input @bind="ProxyInput" @bind:event="oninput" @bind:after="OnProxyChanged" placeholder="@T("proxy.placeholder")" autocapitalize="off" autocomplete="off" spellcheck="false" />
-            </div>
-            @if (Error is not null) { <p class="error">@Error</p> }
+                        @if (Error is not null) { <p class="error">@Error</p> }
             <button @onclick="CreateVault" disabled="@Busy">@T("common.create")</button>
         </section>
     }
@@ -108,11 +104,7 @@
             }
             <input type="password" @bind="Passphrase" placeholder="@T("lock.pwPlaceholder")" autocomplete="current-password"
                    @onkeydown="OnUnlockKey" />
-            <div class="proxy-field">
-                <span class="hint">@T("proxy.hint")</span>
-                <input @bind="ProxyInput" @bind:event="oninput" @bind:after="OnProxyChanged" placeholder="@T("proxy.placeholder")" autocapitalize="off" autocomplete="off" spellcheck="false" />
-            </div>
-            @if (Error is not null) { <p class="error">@Error</p> }
+                        @if (Error is not null) { <p class="error">@Error</p> }
             <button class="@(HasPasskey ? "ghost" : "")" @onclick="Unlock" disabled="@(Busy || PasskeyBusy)">@(Busy ? T("lock.unlocking") : T("lock.title"))</button>
             <div class="vault-meta">
                 <p class="hint">@F("lock.lastUpdated", BuildTimeText)</p>
@@ -552,7 +544,6 @@
     private bool Unlocked => State == UiState.Unlocked;
     private string Passphrase = "";
     private string PassphraseConfirm = "";
-    private string ProxyInput = "";
     private string? Error;
     private bool Busy;
     private bool TimeRefreshing;
@@ -682,8 +673,6 @@
         catch { }
 
         VaultBlob = await JS.InvokeAsync<string?>("steamVault.load");
-        ProxyInput = await JS.InvokeAsync<string>("steamVault.loadProxy");
-        Relay.ProxyUrl = ProxyInput.Trim();
         await RefreshPasskeyState();
         State = string.IsNullOrEmpty(VaultBlob) ? UiState.Setup : UiState.Locked;
     }
@@ -719,14 +708,6 @@
         return msg.StartsWith("Error: ") ? msg["Error: ".Length..] : msg;
     }
 
-    private async Task OnProxyChanged()
-    {
-        string url = ProxyInput.Trim();
-        if (url.Length > 0 && !url.Contains("://")) url = "http://" + url;
-        Relay.ProxyUrl = url;
-        await JS.InvokeVoidAsync("steamVault.saveProxy", url);
-    }
-
     private long Now() => DateTimeOffset.UtcNow.ToUnixTimeSeconds() + OffsetSeconds;
 
     private string CurrentTimeText() =>
@@ -738,8 +719,9 @@
         TimeRefreshing = true;
         try
         {
-            OffsetSeconds = await SteamTime.GetOffsetSecondsAsync(Http);
-            UsingServerTime = OffsetSeconds != 0;
+            long? offset = await SteamTime.GetOffsetSecondsAsync(Http);
+            OffsetSeconds = offset ?? 0;
+            UsingServerTime = offset is not null;
         }
         finally
         {
@@ -953,8 +935,9 @@
         _cts?.Cancel();
         _cts = new CancellationTokenSource();
         _ = TickLoop(_cts.Token);
-        OffsetSeconds = await SteamTime.GetOffsetSecondsAsync(Http);
-        UsingServerTime = OffsetSeconds != 0;
+        long? offset = await SteamTime.GetOffsetSecondsAsync(Http);
+        OffsetSeconds = offset ?? 0;
+        UsingServerTime = offset is not null;
         await InvokeAsync(StateHasChanged);
     }
 
@@ -974,11 +957,14 @@
         ShowAddMenu = false;
         _cts?.Cancel();
         Passphrase = "";
+        PassphraseConfirm = "";
         Accounts = new();
         ShowAdd = false;
+        ResetAddFields();
         Error = null;
         Notice = null;
         EditingNoteAccount = null;
+        EditingNoteText = "";
         CopiedAccount = null;
         DeleteCandidate = null;
         CloseConfirmations();

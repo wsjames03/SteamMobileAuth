@@ -292,7 +292,7 @@ scp root@192.168.1.2:/var/lib/caddy/.local/share/caddy/pki/authorities/local/int
     <li><strong>Android</strong>：设置 → 安全 → 加密与凭据 → 安装证书 → CA 证书 → 选择 <code>root.crt</code>。</li>
     <li>手机浏览器访问 <code>https://192.168.1.2</code>，确认无证书警告后，用 Safari「分享 → 添加到主屏幕」或 Chrome「安装应用」把 PWA 装到桌面。</li>
     <li>首次打开在线等待缓存加载完成；之后可离线打开、生成令牌码（交易确认仍需联网）。</li>
-    <li>在新的 origin 里保险库为空：需要<strong>重新设置保险库密码、导入 maFile</strong>；如果服务器访问 Steam 受限，在登录页面的「转发代理」里填写可用代理（如 <code>http://1.2.3.4:7890</code>），留空则服务器直连。</li>
+    <li>在新的 origin 里保险库为空：需要<strong>重新设置保险库密码、导入 maFile</strong>；如果服务器访问 Steam 受限，可在服务端设置环境变量 <code>PROXY_URL=http://代理地址:端口</code> 后重启服务（网页端不再提供代理输入框）。</li>
   </ol>
 </div>
 
@@ -329,7 +329,7 @@ systemctl restart steammobileauth</code></pre>
     <tr><td>443 端口被占用</td><td><code>ss -ltnp | grep :443</code> 查看占用进程（如旧的 nginx/apache）；停掉或换 Caddy 监听端口</td></tr>
     <tr><td>Caddy 启动报 bind 2019 失败</td><td>已经有一个 Caddy 在运行（admin API 端口冲突）。<code>caddy stop</code> 或直接用 systemd 管理，不要重复启动</td></tr>
     <tr><td>磁盘写满导致服务/删除异常</td><td><code>df -h /</code> 检查；常见为大日志：<code>journalctl --vacuum-size=100M</code>、<code>truncate -s 0 /var/log/xxx.log</code>；给日志配 logrotate</td></tr>
-    <tr><td>交易确认报无法连接 Steam</td><td>服务器到 Steam 不通：在登录界面「转发代理」里填服务器可用的代理地址（格式 <code>http://主机:端口</code>，不带 http:// 会自动补）</td></tr>
+    <tr><td>交易确认报无法连接 Steam</td><td>服务器到 Steam 不通：在服务端设置环境变量 <code>PROXY_URL=http://主机:端口</code> 后重启服务，或使用网络层 VPN</td></tr>
     <tr><td>换了 IP/端口后保险库没了</td><td>保险库存在浏览器 localStorage，按 origin 隔离。固定使用同一个地址；新地址重新导入 maFile</td></tr>
   </table>
 </div>

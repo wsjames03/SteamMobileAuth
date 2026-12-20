@@ -213,7 +213,7 @@ curl -s https://forexample.duckdns.org/api/health</code></pre>
   <ol>
     <li>确认手机能打开 <code>https://forexample.duckdns.org</code> 且无证书警告。</li>
     <li>iOS：Safari 打开 → 分享 → 添加到主屏幕；Android：Chrome 菜单 → 安装应用 / 添加到主屏幕。</li>
-    <li><strong>注意：换了域名等于换了 origin，保险库、代理设置都存在浏览器 localStorage 里，按 origin 隔离</strong>——新域名下保险库是空的，需要重新设置保险库密码、重新导入 maFile，并在登录页重新填写转发代理（如需要）。旧地址的数据不会自动迁移。</li>
+    <li><strong>注意：换了域名等于换了 origin，保险库存在浏览器 localStorage 里，按 origin 隔离</strong>——新域名下保险库是空的，需要重新设置保险库密码、重新导入 maFile。旧地址的数据不会自动迁移。</li>
     <li>之后的离线使用、令牌码生成、交易确认与之前完全一样；PWA 缓存的是新域名下的资源。</li>
   </ol>
 </div>

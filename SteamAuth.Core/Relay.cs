@@ -11,7 +11,6 @@ public sealed class RelayRequest
     [JsonPropertyName("body")] public string? Body { get; set; }
     [JsonPropertyName("contentType")] public string? ContentType { get; set; }
     [JsonPropertyName("headers")] public Dictionary<string, string>? Headers { get; set; }
-    [JsonPropertyName("proxy")] public string? Proxy { get; set; }
 }
 
 public sealed class RelayResponse
@@ -27,12 +26,8 @@ public static class Relay
 {
     public const string Endpoint = "/api/relay";
 
-    /// <summary>Proxy URL from the UI setting; empty means the server decides (env PROXY_URL or direct).</summary>
-    public static string ProxyUrl { get; set; } = "";
-
     public static async Task<RelayResponse> SendAsync(HttpClient http, RelayRequest req, CancellationToken ct = default)
     {
-        req.Proxy ??= ProxyUrl;
         using var resp = await http.PostAsJsonAsync(Endpoint, req, ct);
         string text = await resp.Content.ReadAsStringAsync(ct);
         if (!resp.IsSuccessStatusCode)

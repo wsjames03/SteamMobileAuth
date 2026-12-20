@@ -4,6 +4,7 @@ certs/
 
 # 交接文档与本地 Vultr 部署命令（含服务器 IP、域名等个人信息）
 HANDOFF.md
+HANDOFF_AUDIT.md
 VULTR_DEPLOY.*
 
 # 构建产物（含本机用户路径、源码绝对路径）
@@ -24,3 +25,4 @@ out-*/
 *.log
 .DS_Store
 Thumbs.db
+.fake

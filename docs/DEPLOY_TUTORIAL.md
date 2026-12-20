@@ -30,12 +30,12 @@ SteamMobileAuth/
 │  ├─ FileEncryptor.cs          SDA 的 maFile 加解密（PBKDF2-SHA1 5万轮 + AES-256-CBC/PKCS7）
 │  ├─ SteamConfirmations.cs     交易确认哈希、查询参数、列表解析、JWT exp 判断
 │  ├─ SteamConfirmationClient.cs 拉确认列表 / 接受拒绝 / RefreshToken 自动换 AccessToken
-│  ├─ Relay.cs                  调用同源 /api/relay 的客户端（请求带 proxy 字段）
+│  ├─ Relay.cs                  调用同源 /api/relay 的客户端
 │  └─ SteamTime.cs              Steam 服务器校时（先 relay 再直连，各 4 秒超时）
 ├─ SteamMobileAuth.Web/         Blazor WASM PWA (net8.0)
 │  ├─ Pages/Home.razor          单页全部 UI
 │  └─ wwwroot/
-│     ├─ js/vault.js            WebCrypto：保险库 PBKDF2-SHA256(21万)+AES-256-GCM；decryptMaFile；copyText；代理读写
+│     ├─ js/vault.js            WebCrypto：保险库 PBKDF2-SHA256(21万)+AES-256-GCM；decryptMaFile；copyText
 │     ├─ css/app.css            自写样式
 │     └─ index.html / manifest.webmanifest / service-worker*
 ├─ SteamMobileAuth.Server/      ASP.NET Core Minimal API (net8.0)
@@ -75,8 +75,7 @@ $env:URLS="http://127.0.0.1:5203"
 .\out-new\SteamMobileAuth.Server.exe
 ```
 
-- 代理在登录界面「转发代理」输入框里填写（如 `192.168.1.2:7890`，没写 `http://` 会自动补上），不需要设 `PROXY_URL`
-- `PROXY_URL` 环境变量只在“不带 proxy 字段的老式请求”时兜底；UI 留空 = 明确直连（忽略 Windows 系统代理）
+- 服务器端直连 Steam 不通时，启动前设环境变量 `PROXY_URL=http://主机:端口` 走 HTTP 代理；代理只在服务端配置，页面不再提供代理输入框（客户端自行挂 VPN 即可）
 - 开发调试：`dotnet run --project SteamMobileAuth.Web`（只有前端，`/api/relay` 不可用）
 
 ## 4. 云服务器部署（Debian 11 示例）
@@ -176,7 +175,7 @@ systemctl status steammobileauth
 curl -s http://127.0.0.1:5203/api/health   # {"ok":true}
 ```
 
-- 不设 `PROXY_URL`；服务器端直连 Steam 不通时，在 Web 登录页「转发代理」填写服务器可用代理
+- 不设 `PROXY_URL`；服务器端直连 Steam 不通时，在 systemd unit 里加 `Environment=PROXY_URL=http://主机:端口`
 - 更新部署（推荐整包 zip，避免 scp 逐个拷贝大量小文件）：
 
 ```powershell
@@ -187,8 +186,8 @@ tar.exe -a -cf d:\Apps\out-linux-fd.zip -C d:\Apps\out-linux-fd .
 # 上传到服务器临时目录
 scp d:\Apps\out-linux-fd.zip myserver:/tmp/steammobileauth.zip
 
-# 服务器解压到新目录 → 停服务 → 替换旧目录 → 启动 → 健康检查 → 清理旧目录和 zip
-ssh myserver "set -e; systemctl stop steammobileauth; rm -rf /opt/steammobileauth.new /opt/steammobileauth.old; mkdir -p /opt/steammobileauth.new; unzip -q -o /tmp/steammobileauth.zip -d /opt/steammobileauth.new; chmod 755 /opt/steammobileauth.new; chmod +x /opt/steammobileauth.new/SteamMobileAuth.Server; chmod -R a+rX /opt/steammobileauth.new; mv /opt/steammobileauth /opt/steammobileauth.old; mv /opt/steammobileauth.new /opt/steammobileauth; systemctl start steammobileauth; sleep 2; curl -fsS http://127.0.0.1:5203/api/health; systemctl is-active steammobileauth; rm -rf /opt/steammobileauth.old; rm -f /tmp/steammobileauth.zip"
+# 服务器解压到新目录 → 停服务 → 替换旧目录（不存在则跳过）→ 启动 → 健康检查 → 清理旧目录和 zip
+ssh myserver "set -e; rm -rf /opt/steammobileauth.new; mkdir -p /opt/steammobileauth.new; unzip -q -o /tmp/steammobileauth.zip -d /opt/steammobileauth.new; chmod 755 /opt/steammobileauth.new; chmod +x /opt/steammobileauth.new/SteamMobileAuth.Server; chmod -R a+rX /opt/steammobileauth.new; systemctl stop steammobileauth 2>/dev/null || true; rm -rf /opt/steammobileauth.old; if [ -d /opt/steammobileauth ]; then mv /opt/steammobileauth /opt/steammobileauth.old; fi; mv /opt/steammobileauth.new /opt/steammobileauth; systemctl start steammobileauth; sleep 2; curl -fsS http://127.0.0.1:5203/api/health; systemctl is-active steammobileauth; rm -rf /opt/steammobileauth.old; rm -f /tmp/steammobileauth.zip"
 ```
 
 健康检查失败时脚本会提前中止并保留 `/opt/steammobileauth.old` 和临时 zip；回滚命令：
@@ -252,7 +251,7 @@ caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
 4. **备注 / 排序 / 隐藏用户名 / 复制验证码**：备注可编辑；上下箭头排序保存进保险库；眼睛按钮隐藏用户名（有备注则放大显示在用户名位置，否则显示 `••••••`）；验证码一键复制
 5. **交易确认**：列确认项、接受/拒绝；AccessToken 过期自动用 RefreshToken 换新并回写保险库
 6. **校时**：经 `/api/relay` 调 `ITwoFactorService/QueryTime`，失败回退本机时间
-7. **代理设置（UI）**：登录页「转发代理」输入框存 `localStorage`（`steamProxyUrl.v1`），每次 `/api/relay` 请求带 `proxy` 字段；服务端非空=用该代理（只接受 http/https，非法 400）、显式空串=直连、字段缺失才回退 `PROXY_URL`
+7. **代理与限流**：代理只在服务端通过 `PROXY_URL` 环境变量配置（不设=直连，忽略系统代理）；页面无代理输入框。`/api/relay` 按客户端 IP 限流 60 次/分钟（经 `X-Forwarded-For` 识别真实 IP，Caddy 回环代理默认可信），超限返回 429
 8. **Service Worker 更新**：install 缓存后 `skipWaiting()`，activate 清理旧缓存后 `clients.claim()`；新版发布后刷新一两次/重开 PWA 生效（首次从旧 SW 升级可 Ctrl+Shift+R 或注销 SW）
 
 ### 未做 / 已知限制
@@ -271,10 +270,10 @@ caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
   - `GET /mobileconf/ajaxop?op=allow|cancel&...&cid=&ck=`
   - Cookie：`steamLoginSecure=<steamid>%7C%7C<AccessToken>; sessionid=<32hex>; mobileClient=android; mobileClientVersion=777777 3.6.1`；UA：`okhttp/3.12.12`
 - Token 刷新：`POST https://api.steampowered.com/IAuthenticationService/GenerateAccessTokenForApp/v1/`，form：`refresh_token=...&steamid=...`
-- `/api/relay` 请求体：`url/method/body/contentType/headers/proxy`。白名单（`Server/Program.cs` 的 `IsAllowed`）：`steamcommunity.com/mobileconf/*`、`api.steampowered.com/IAuthenticationService/GenerateAccessTokenForApp/*`、`api.steampowered.com/ITwoFactorService/QueryTime/*`；转发头白名单：`User-Agent`、`Cookie`、`Accept`、`Content-Type`
+- `/api/relay` 请求体：`url/method/body/contentType/headers`（不再接受 `proxy` 字段，多余字段被忽略）。白名单（`Server/Program.cs` 的 `IsAllowed`）：`steamcommunity.com/mobileconf/*`、`api.steampowered.com/IAuthenticationService/GenerateAccessTokenForApp/*`、`api.steampowered.com/ITwoFactorService/QueryTime/*`；转发头白名单：`User-Agent`、`Cookie`、`Accept`、`Content-Type`；按 IP 限流 60 次/分钟；连接失败返回通用 502 文案，细节只写服务端日志（仅 host+path，不含查询串 token）
 - 静态文件：`UseStaticFiles` 开 `ServeUnknownFileTypes` 并补 `.dat/.blat/.webmanifest` MIME（否则 Blazor 的 `icudt_CJK.dat` 404 起不来）
 - `WebRootPath` 必须通过 `WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, WebRootPath = ... })` 传入（builder 创建后 `UseWebRoot` 会抛 `NotSupportedException`）；按 exe 所在目录 `wwwroot` 解析，回退当前目录
-- 服务端 HTTP 客户端：`SocketsHttpHandler { AllowAutoRedirect=false, UseCookies=false, AutomaticDecompression=All, ConnectTimeout=20s }`，超时 40s；有代理用 `WebProxy`，无代理设 `UseProxy=false`；`directHttp` / `defaultHttp` / `proxyHttpClients` 三类缓存
+- 服务端 HTTP 客户端：`SocketsHttpHandler { AllowAutoRedirect=false, UseCookies=false, AutomaticDecompression=All, ConnectTimeout=20s }`，超时 40s；有代理（`PROXY_URL`）用 `WebProxy`，无代理设 `UseProxy=false`；全局单例 `steamHttp`（不再按请求创建客户端）
 
 ## 7. 安全建议
 

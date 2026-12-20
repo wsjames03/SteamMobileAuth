@@ -1,5 +1,8 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 using SteamAuth.Core;
 
 string webRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "wwwroot"));
@@ -30,20 +33,31 @@ static HttpClient CreateHttpClient(string? proxyUrl)
 }
 
 string? envProxyUrl = Environment.GetEnvironmentVariable("PROXY_URL") ?? builder.Configuration["PROXY_URL"];
-var defaultHttp = CreateHttpClient(envProxyUrl);
-var directHttp = CreateHttpClient(null);
-var proxyHttpClients = new System.Collections.Concurrent.ConcurrentDictionary<string, HttpClient>(StringComparer.OrdinalIgnoreCase);
+var steamHttp = CreateHttpClient(envProxyUrl);
 
-HttpClient GetHttpClient(string? requestProxy)
+builder.Services.AddRateLimiter(options =>
 {
-    if (requestProxy is null)
-        return defaultHttp; // no proxy field in request: fall back to startup PROXY_URL / direct
-    if (requestProxy.Length == 0)
-        return directHttp;  // explicit empty from UI: direct connect
-    return proxyHttpClients.GetOrAdd(requestProxy, CreateHttpClient);
-}
+    options.RejectionStatusCode = 429;
+    options.AddPolicy("relay", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 60,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+        }));
+    options.OnRejected = async (context, token) =>
+    {
+        context.HttpContext.Response.StatusCode = 429;
+        await context.HttpContext.Response.WriteAsJsonAsync(new { error = "请求过于频繁，请稍后再试" }, token);
+    };
+});
 
 var app = builder.Build();
+
+// Trust X-Forwarded-For from the loopback reverse proxy (Caddy) so the rate limit partitions per real client IP.
+app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor });
+app.UseRateLimiter();
 
 var contentTypeProvider = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
 contentTypeProvider.Mappings[".webmanifest"] = "application/manifest+json";
@@ -63,16 +77,10 @@ if (Directory.Exists(webRoot))
 
 app.MapGet("/api/health", () => Results.Json(new { ok = true }));
 
-app.MapPost("/api/relay", async (RelayRequest req, HttpContext ctx) =>
+app.MapPost("/api/relay", async (RelayRequest req, HttpContext ctx, ILoggerFactory logFactory) =>
 {
     if (!IsAllowed(req.Url, out string reason))
         return Results.Json(new { error = reason }, statusCode: 400);
-
-    string? requestProxy = req.Proxy is null ? null : req.Proxy.Trim();
-    if (!string.IsNullOrEmpty(requestProxy) &&
-        (!Uri.TryCreate(requestProxy, UriKind.Absolute, out var proxyUri) ||
-         (proxyUri.Scheme != "http" && proxyUri.Scheme != "https")))
-        return Results.Json(new { error = "代理地址格式无效，应为 http://主机:端口" }, statusCode: 400);
 
     using var request = new HttpRequestMessage(new HttpMethod(string.IsNullOrEmpty(req.Method) ? "GET" : req.Method.ToUpperInvariant()), req.Url);
 
@@ -97,7 +105,7 @@ app.MapPost("/api/relay", async (RelayRequest req, HttpContext ctx) =>
 
     try
     {
-        using var resp = await GetHttpClient(requestProxy).SendAsync(request, ctx.RequestAborted);
+        using var resp = await steamHttp.SendAsync(request, ctx.RequestAborted);
         string body = await resp.Content.ReadAsStringAsync(ctx.RequestAborted);
         string? eresultHeader = resp.Headers.TryGetValues("x-eresult", out var erv) ? erv.FirstOrDefault() : null;
         string? errorHeader = resp.Headers.TryGetValues("x-error_message", out var emv) ? emv.FirstOrDefault() : null;
@@ -111,9 +119,12 @@ app.MapPost("/api/relay", async (RelayRequest req, HttpContext ctx) =>
     }
     catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
     {
-        return Results.Json(new { error = "无法连接 Steam（可能是网络被墙，请在首页填写可用的代理地址，或给转发服务配置 PROXY_URL）：" + ex.Message }, statusCode: 502);
+        // Log host+path only: query strings carry access_token and must never be logged.
+        var target = Uri.TryCreate(req.Url, UriKind.Absolute, out var failUri) ? failUri.Host + failUri.AbsolutePath : "?";
+        logFactory.CreateLogger("Relay").LogWarning(ex, "Relay to {Target} failed", target);
+        return Results.Json(new { error = "无法连接 Steam，请稍后重试（服务器网络无法直连 Steam 时，可在服务端配置 PROXY_URL 环境变量）" }, statusCode: 502);
     }
-});
+}).RequireRateLimiting("relay");
 
 if (Directory.Exists(webRoot))
     app.MapFallbackToFile("index.html");

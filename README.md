@@ -6,7 +6,7 @@
 
 ## 简体中文
 
-把 [Steam Desktop Authenticator (SDA)](https://github.com/JustArchiNET/SteamDesktopAuthenticator) 的核心功能移植为 **跨平台 PWA（Blazor WebAssembly）+ 一个薄的转发后端**：在 Windows 上部署后，iPhone / Android 浏览器（或添加到主屏幕）即可生成 Steam 令牌验证码、处理交易确认，不需要 Mac。
+把 [Steam Desktop Authenticator (SDA)](https://github.com/wsjames03/SteamDesktopAuthenticator.git) 的核心功能移植为 **跨平台 PWA（Blazor WebAssembly）+ 一个薄的转发后端**：在 Windows 上部署后，iPhone / Android 浏览器（或添加到主屏幕）即可生成 Steam 令牌验证码、处理交易确认，不需要 Mac。
 
 > ⚠️ 本项目是非官方工具，仅用于管理你自己拥有的 Steam 账号。请勿分享你的 `.maFile`、`shared_secret`、`identity_secret` 或保险库密码。
 
@@ -27,7 +27,6 @@
 - **交易确认**：弹窗列出待确认项目并接受/拒绝；`AccessToken` 过期时自动用 `RefreshToken` 换新并回写保险库
 - **Steam 扫码登录**：带有效 Session 的 Steam 账号卡片验证码旁有扫码图标，扫电脑端 Steam 登录二维码（`https://s.team/q/...`，摄像头扫码或上传图片）后读取请求信息，弹窗显示 IP、位置、平台、设备名称、登录历史及风险提示，可确认或拒绝登录；需 maFile 含 `shared_secret`、`SteamID` 与有效 Session
 - **版本时间与重置**：解锁页底部显示当前构建的更新时间，方便确认 PWA 是否已更新；「忘记密码？重置保险库」会先警告，需等待 10 秒倒计时结束才能确认重置（清空本机保险库后重新导入）
-- **代理设置**：登录页可填转发代理地址，按请求经后端转发；留空则服务器直连
 - **Steam 校时与顶部状态栏**：优先通过后端校时，失败回退本机时间；标题与「+ 添加账号」之间有刷新校时按钮，第二行实时显示当前系统时间（时:分:秒）和「已校准 / 未校准」状态
 - **多语言界面**：支持简体中文、English、日本語、한국어；设置密码页和解锁页提供带「语言 / Language」标签的语言下拉框，选择结果保存在本地并在下次打开时生效，首次打开按浏览器语言自动选择；Core/JS 错误消息也会按界面语言显示（README 仅维护中英双语）
 - **PWA**：可添加到主屏幕、离线缓存静态资源、新版发布后自动更新
@@ -81,7 +80,7 @@ $env:URLS="http://127.0.0.1:5203"
 - 前端 `wwwroot` 会随服务端一起发布，无需单独部署
 - 服务器只需安装 **ASP.NET Core Runtime 8.0**，发布用框架依赖包（约 16 MB）：
   `dotnet publish SteamMobileAuth.Server -c Release -r linux-x64 --self-contained false -o out-linux-fd`
-- 服务器直连 Steam 不通时，在 Web 登录页「转发代理」填写服务器可用的 HTTP 代理即可
+- 服务器直连 Steam 不通时，启动前设置环境变量 `PROXY_URL=http://主机:端口`，让服务端经 HTTP 代理转发（客户端和网络层自行挂 VPN 时无需设置）
 - 推荐整包发布而不是逐个拷贝大量小文件：本机把 `out-linux-fd` 打成 zip（如 Windows 自带 `tar.exe -a -cf out-linux-fd.zip -C out-linux-fd .`），`scp` 到服务器 `/tmp`，再在服务器解压到新目录、停服务、替换旧目录、启动并做 `/api/health` 校验；校验成功后删除旧目录和临时 zip，失败则保留旧目录用于回滚（服务器需有 `unzip`）。完整命令示例见 [docs/DEPLOY_TUTORIAL.md](docs/DEPLOY_TUTORIAL.md) 或部署教程
 
 ### 使用方法简介
@@ -121,9 +120,9 @@ $env:URLS="http://127.0.0.1:5203"
 3. **明文 maFile 残留**
    - 明文 `.maFile` 含有 `shared_secret`、`identity_secret` 和长期 `RefreshToken`，拿到文件即可生成令牌并换取新的 AccessToken。测试/导出后请删除或移入加密存储，不要留在下载目录、云盘、聊天记录或截图中。
 4. **公网服务器、转发与部署**
-   - 应用页面部署在公网时，保险库只存在于各自浏览器的本地存储，服务器上没有账号数据；但请确保 HTTPS 证书有效、SSH 仅密钥登录、只开放必要端口（如 22/443）、系统和运行时及时更新，并避免在服务端开启记录请求体的调试日志。若配置了转发代理，确保代理可信，不要使用公共或来源不明的代理。
+   - 应用页面部署在公网时，保险库只存在于各自浏览器的本地存储，服务器上没有账号数据；但请确保 HTTPS 证书有效、SSH 仅密钥登录、只开放必要端口（如 22/443）、系统和运行时及时更新，并避免在服务端开启记录请求体的调试日志。若在服务端配置了 `PROXY_URL` 转发代理，确保代理可信，不要使用公共或来源不明的代理。
    - **扫码登录会经过你部署的服务器**：读取登录请求信息（`GetAuthSessionInfo`）、确认/拒绝登录（`UpdateAuthSessionWithMobileConfirmation`）以及时间校准都会经同源 `POST /api/relay` 转发到 Steam。扫码请求在传输过程中包含账号的 `access_token`（URL 查询参数）和确认签名；服务端只在内存中转发、不落盘、不记录请求体，但服务器管理员或被攻陷的服务器在请求瞬间可以看到这些信息。请把自己部署的服务器视为可信基础设施；浏览器无法直连 Steam（跨域与网络限制），因此不希望经过服务器时只能改用自己完全信任的自建环境。
-   - `/api/relay` 只白名单转发必要的 Steam 接口；服务器不校验调用者身份，但调用这些接口需要本人的 token，风险有限。
+   - `/api/relay` 只白名单转发必要的 Steam 接口，并按客户端 IP 限流（60 次/分钟）；服务器不校验调用者身份，但调用这些接口需要本人的 token，风险有限。
    - **ZIP 整包部署**：上传的 zip 只包含公开的程序集和前端静态资源，不含保险库或账号数据；解压到新目录后停服务替换，健康检查成功才删除旧目录和 `/tmp` 临时 zip，失败会提前中止并保留旧目录用于回滚。部署期间服务会短暂中断；若服务器为多用户主机，注意 `/tmp` 下临时 zip 的读取权限并确认部署后已清理。
 5. **非官方接口的稳定性与账号风控**
    - 扫码登录与交易确认使用 Steam 移动端同款非公开接口（与 SDA 同类），并非官方文档 API：Steam 以后可能调整协议导致功能失效；正常个人使用频率与官方 App 接近，触发风控的概率很低，但无法保证 100% 无风险。请勿脚本化批量批准、轮询或高频调用。
@@ -131,7 +130,7 @@ $env:URLS="http://127.0.0.1:5203"
    - 保险库仅保存在当前浏览器 `localStorage`；清空站点数据、换浏览器/域名或重置保险库都会丢失本机账号列表，服务器没有备份。请保留原始 maFile / SDA 备份（建议加密离线保存）；`RefreshToken` 过期或被吊销后需在 SDA 中重新登录并导出 maFile 再导入。
 7. **其他细节**
    - 确认弹窗不会自动过期，但 Steam 登录请求几分钟内失效，过期后确认会报错，重新扫码即可。
-   - 顶部「未校准」表示未能从 Steam 获取时间偏移，此时使用本机系统时间生成验证码；本机时钟漂移可能导致验证码被拒绝，可点刷新按钮重试或检查网络/代理/系统时间。
+   - 顶部「未校准」表示未能从 Steam 获取时间偏移，此时使用本机系统时间生成验证码；本机时钟漂移可能导致验证码被拒绝，可点刷新按钮重试或检查网络/系统时间。
    - 多语言仅影响界面与错误提示的显示，不改变加密、保险库或转发逻辑；新增文案若尚未翻译会回退显示原文或 key，升级后请核对主要文案。
    - 避免同时在多个标签页打开本应用操作，保险库保存可能互相覆盖。
    - 不要使用来源不明的浏览器扩展或公共电脑；收藏正确域名，警惕相似域名钓鱼。
@@ -162,7 +161,7 @@ $env:URLS="http://127.0.0.1:5203"
 
 ## English
 
-A port of the core features of [Steam Desktop Authenticator (SDA)](https://github.com/JustArchiNET/SteamDesktopAuthenticator) to a **cross-platform PWA (Blazor WebAssembly) + a thin relay backend**. Deploy it from Windows and use any iPhone / Android browser (or install it to the home screen) to generate Steam Guard codes and handle trade confirmations — no Mac required.
+A port of the core features of [Steam Desktop Authenticator (SDA)](https://github.com/wsjames03/SteamDesktopAuthenticator.git) to a **cross-platform PWA (Blazor WebAssembly) + a thin relay backend**. Deploy it from Windows and use any iPhone / Android browser (or install it to the home screen) to generate Steam Guard codes and handle trade confirmations — no Mac required.
 
 > ⚠️ This is an unofficial tool, intended only for managing Steam accounts that you own. Never share your `.maFile`, `shared_secret`, `identity_secret`, or vault passphrase.
 
@@ -183,7 +182,6 @@ A port of the core features of [Steam Desktop Authenticator (SDA)](https://githu
 - **Trade confirmations**: shown in a modal, list pending confirmations and accept/decline; expired `AccessToken` is refreshed automatically with `RefreshToken` and written back to the vault
 - **Steam QR sign-in**: Steam accounts with a valid Session show a scan icon next to the code; scan the desktop Steam login QR code (`https://s.team/q/...`, via camera or image upload) to load the request info, then review IP, location, platform, device name, login history and risk warnings in a modal and approve or deny. Requires a maFile with `shared_secret`, `SteamID` and a valid Session
 - **Build time & reset**: the unlock screen shows the loaded build's update time so you can tell whether the PWA has updated; "忘记密码？重置保险库" (forgot password? reset vault) shows a warning and only enables confirmation after a 10-second countdown (wipes the local vault so you can re-import)
-- **Proxy setting**: enter a relay proxy on the login screen; used per request by the backend; leave empty for direct connection
 - **Steam time sync & header status**: syncs via the backend first, falls back to local time; a refresh button sits between the title and "+ Add Account" to re-sync time, and a second header row shows the live system time (HH:mm:ss) plus a "Calibrated / Not calibrated" status
 - **Multi-language UI**: 简体中文, English, 日本語 and 한국어 are supported; the setup-password and unlock screens provide a language dropdown with a "Language / 语言 / 言語 / 언어" label, the choice is saved locally and reused next time, and first launch auto-detects the browser language. Core/JS error messages are translated as well (this README is maintained in Chinese and English only)
 - **PWA**: installable to home screen, offline-cached static assets, auto-updates after a new release
@@ -237,7 +235,7 @@ Key points:
 - The frontend `wwwroot` is published together with the server; nothing extra to deploy
 - The server only needs **ASP.NET Core Runtime 8.0** when using the framework-dependent build (~16 MB):
   `dotnet publish SteamMobileAuth.Server -c Release -r linux-x64 --self-contained false -o out-linux-fd`
-- If the server cannot reach Steam directly, enter an HTTP proxy reachable from the server in the 「转发代理」 (relay proxy) field on the login screen
+- If the server cannot reach Steam directly, set the `PROXY_URL` environment variable (e.g. `PROXY_URL=http://host:port`) before starting it to route backend requests through an HTTP proxy (not needed if you use a VPN at the network level)
 - Prefer shipping one archive instead of copying many small files: zip `out-linux-fd` locally (e.g. Windows built-in `tar.exe -a -cf out-linux-fd.zip -C out-linux-fd .`), `scp` the single zip to the server `/tmp`, then on the server extract it to a new directory, stop the service, swap in the new directory, start it, and verify `/api/health`; on success remove the old directory and temp zip, on failure stop early and keep the old directory for rollback (requires `unzip` on the server). See [docs/DEPLOY_TUTORIAL.md](docs/DEPLOY_TUTORIAL.md) or the deployment tutorial for full commands
 
 ### Usage Overview
@@ -277,9 +275,9 @@ For personal use, the overall risk is manageable (low to moderate): QR decoding 
 3. **Leftover plaintext maFiles**
    - A plaintext `.maFile` contains `shared_secret`, `identity_secret`, and a long-lived `RefreshToken`; anyone with the file can generate codes and obtain new AccessTokens. After testing/exporting, delete it or move it to encrypted storage — do not leave it in Downloads, cloud storage, chat logs, or screenshots.
 4. **Public server, relay, and deployment**
-   - When the app is deployed publicly, each vault lives only in its own browser's local storage; the server holds no account data. Still, keep the HTTPS certificate valid, use SSH key-only login, expose only necessary ports (e.g. 22/443), keep the OS and runtime updated, and avoid debug logging that records request bodies. If a forwarding proxy is configured, make sure it is trustworthy; do not use public or unknown proxies.
+   - When the app is deployed publicly, each vault lives only in its own browser's local storage; the server holds no account data. Still, keep the HTTPS certificate valid, use SSH key-only login, expose only necessary ports (e.g. 22/443), keep the OS and runtime updated, and avoid debug logging that records request bodies. If the server-side `PROXY_URL` proxy is configured, make sure it is trustworthy; do not use public or unknown proxies.
    - **QR sign-in passes through your deployed server**: loading login request info (`GetAuthSessionInfo`), approving/denying the login (`UpdateAuthSessionWithMobileConfirmation`), and time sync all go through the same-origin `POST /api/relay` to Steam. A QR sign-in request carries the account's `access_token` (URL query parameter) and the confirmation signature in transit; the server only forwards them in memory, does not write them to disk, and does not log request bodies, but the server administrator or a compromised server can see them while the request is in flight. Treat your own server as trusted infrastructure; browsers cannot call Steam directly (CORS and network restrictions), so avoiding the server entirely means hosting in an environment you fully control.
-   - `/api/relay` only forwards an allow-list of Steam endpoints. The server does not authenticate callers, but these endpoints require your own tokens, so the exposure is limited.
+   - `/api/relay` only forwards an allow-list of Steam endpoints and rate-limits per client IP (60 requests/minute). The server does not authenticate callers, but these endpoints require your own tokens, so the exposure is limited.
    - **ZIP whole-package deployment**: the uploaded zip contains only public assemblies and static frontend assets — no vault or account data. It is extracted to a new directory, the service is stopped and swapped over, and the old directory and `/tmp` zip are removed only after the health check passes; on failure the script stops early and keeps the old directory for rollback. The service is briefly unavailable during deployment; on a multi-user host, mind the permissions of the temporary zip in `/tmp` and confirm it has been cleaned up afterward.
 5. **Unofficial API stability and account risk controls**
    - QR sign-in and trade confirmations use the same non-public mobile endpoints as the Steam app (similar to SDA), not a documented public API: Steam may change the protocol and break the feature. Normal personal usage is close to the official app's traffic, so the chance of triggering risk controls is very low, but no 100% guarantee is possible. Do not script bulk approvals, polling, or high-frequency calls.
@@ -287,7 +285,7 @@ For personal use, the overall risk is manageable (low to moderate): QR decoding 
    - The vault lives only in the current browser's `localStorage`; clearing site data, switching browsers/domains, or resetting the vault loses the local account list, and there is no server-side backup. Keep your original maFiles / SDA backups (preferably encrypted and offline). If `RefreshToken` expires or is revoked, log in again in SDA, export the maFile, and re-import it.
 7. **Other details**
    - The confirmation dialog does not expire on its own, but a Steam login request expires within a few minutes; approving an expired request returns an error, so just scan again.
-   - "Not calibrated" in the header means the Steam time offset could not be fetched and local system time is being used for codes; a drifting local clock can cause codes to be rejected — tap the refresh button to retry or check the network/proxy/system clock.
+   - "Not calibrated" in the header means the Steam time offset could not be fetched and local system time is being used for codes; a drifting local clock can cause codes to be rejected — tap the refresh button to retry or check the network/system clock.
    - Multi-language settings only affect UI and error-message display; they do not change encryption, vault, or relay behavior. Newly added strings that have not been translated yet fall back to the original text or key, so review key wording after upgrading.
    - Avoid operating the app in multiple tabs at once; vault saves may overwrite each other.
    - Do not use untrusted browser extensions or shared computers; bookmark the correct domain and watch out for look-alike phishing domains.

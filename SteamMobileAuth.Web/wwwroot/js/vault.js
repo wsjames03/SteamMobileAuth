@@ -424,14 +424,6 @@ window.steamVault = {
     localStorage.removeItem("steamVault.v1");
   },
 
-  loadProxy() {
-    return localStorage.getItem("steamProxyUrl.v1") || "";
-  },
-  saveProxy(url) {
-    if (url) localStorage.setItem("steamProxyUrl.v1", url);
-    else localStorage.removeItem("steamProxyUrl.v1");
-  },
-
   loadLang() {
     const saved = localStorage.getItem("steamVault.lang");
     if (["zh", "en", "ja", "ko"].includes(saved)) return saved;

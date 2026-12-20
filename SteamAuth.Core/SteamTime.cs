@@ -7,11 +7,12 @@ public static class SteamTime
     public const string TimeQueryUrl = "https://api.steampowered.com/ITwoFactorService/QueryTime/v0001/";
     private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(4);
 
-    public static async Task<long> GetOffsetSecondsAsync(HttpClient http, CancellationToken ct = default)
+    /// <summary>Returns the Steam time offset in seconds, or null if the time could not be fetched.</summary>
+    public static async Task<long?> GetOffsetSecondsAsync(HttpClient http, CancellationToken ct = default)
     {
         long local = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         string? body = await TryViaRelay(http, ct) ?? await TryDirect(http, ct);
-        if (body is null) return 0;
+        if (body is null) return null;
 
         try
         {
@@ -24,7 +25,7 @@ public static class SteamTime
             }
         }
         catch { }
-        return 0;
+        return null;
     }
 
     private static async Task<string?> TryViaRelay(HttpClient http, CancellationToken ct)
