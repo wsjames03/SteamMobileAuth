@@ -128,7 +128,7 @@ steamcommunity.com / api.steampowered.com</div>
     <tr><th>项目</th><th>要求</th></tr>
     <tr><td>服务器</td><td>Debian 11 (bullseye) x64，具有公网 IP；支持 systemd；示例地址 <code>192.168.1.2</code></td></tr>
     <tr><td>登录方式</td><td><code>ssh root@192.168.1.2</code></td></tr>
-    <tr><td>本地构建</td><td>Windows 上已用 .NET 8 SDK 打出 Linux 自包含包 <code>out-linux</code>（约 112 MB，含运行时和 <code>wwwroot</code> 前端）</td></tr>
+    <tr><td>本地构建</td><td>Windows 上已用 .NET 10 SDK 打出 Linux 自包含包 <code>out-linux</code>（约 112 MB，含运行时和 <code>wwwroot</code> 前端）</td></tr>
     <tr><td>端口</td><td>对外：22（SSH）、443（HTTPS）；应用内部使用 127.0.0.1:5203</td></tr>
     <tr><td>磁盘</td><td>建议剩余空间 ≥ 1 GB（程序约 120 MB + 日志）</td></tr>
   </table>
@@ -145,7 +145,7 @@ Copy-Item -Recurse publish\wwwroot\* SteamMobileAuth.Server\wwwroot\
 
 # 3) 发布 Linux x64 自包含服务端
 dotnet publish SteamMobileAuth.Server -c Release -r linux-x64 --self-contained true -o ..\out-linux</code></pre>
-  <div class="note">这样打出来的包自带 .NET 8 运行时，Debian 上不需要另外安装 .NET。服务器上只需保证系统有 <code>libicu</code>（Debian 11 默认带 <code>libicu67</code>，没有的话 <code>apt install -y libicu67</code>）。</div>
+  <div class="note">这样打出来的包自带 .NET 10 运行时，Debian 上不需要另外安装 .NET。服务器上只需保证系统有 <code>libicu</code>（Debian 11 默认带 <code>libicu67</code>，没有的话 <code>apt install -y libicu67</code>）。</div>
 </div>
 
 <div class="card" id="s2">

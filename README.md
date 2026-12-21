@@ -35,7 +35,7 @@
 
 ### 技术栈与结构
 
-- .NET 8（Blazor WebAssembly + ASP.NET Core Minimal API），WebCrypto 用于浏览器端加解密
+- .NET 10（Blazor WebAssembly + ASP.NET Core Minimal API），WebCrypto 用于浏览器端加解密
 
 ```
 SteamAuth.Core/              共享类库：TOTP、maFile 解析、SDA 加解密、确认哈希、确认客户端、relay 客户端、校时
@@ -47,7 +47,7 @@ docs/DEPLOY_TUTORIAL.md      脱敏的部署与运维教程
 
 ### 快速开始（本机）
 
-环境要求：.NET 8 SDK（Windows / Linux / macOS 均可构建）。
+环境要求：.NET 10 SDK（Windows / Linux / macOS 均可构建）。
 
 ```powershell
 # 1. 发布前端
@@ -193,7 +193,7 @@ A port of the core features of [Steam Desktop Authenticator (SDA)](https://githu
 
 ### Tech Stack & Layout
 
-- .NET 8 (Blazor WebAssembly + ASP.NET Core Minimal API); WebCrypto handles encryption/decryption in the browser
+- .NET 10 (Blazor WebAssembly + ASP.NET Core Minimal API); WebCrypto handles encryption/decryption in the browser
 
 ```
 SteamAuth.Core/              Shared library: TOTP, maFile parsing, SDA encryption/decryption, confirmation hashing, confirmation client, relay client, time sync
@@ -205,7 +205,7 @@ docs/DEPLOY_TUTORIAL.md      Sanitized deployment & operations guide
 
 ### Quick Start (Local)
 
-Requirements: .NET 8 SDK (builds on Windows / Linux / macOS).
+Requirements: .NET 10 SDK (builds on Windows / Linux / macOS).
 
 ```powershell
 # 1. Publish the frontend

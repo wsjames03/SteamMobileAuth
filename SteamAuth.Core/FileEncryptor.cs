@@ -27,8 +27,7 @@ public static class FileEncryptor
     {
         if (string.IsNullOrEmpty(password)) throw new ArgumentException("密码为空");
         if (string.IsNullOrEmpty(salt)) throw new ArgumentException("盐为空");
-        using var pbkdf2 = new Rfc2898DeriveBytes(password, Convert.FromBase64String(salt), Pbkdf2Iterations, HashAlgorithmName.SHA1);
-        return pbkdf2.GetBytes(KeySizeBytes);
+        return Rfc2898DeriveBytes.Pbkdf2(password, Convert.FromBase64String(salt), Pbkdf2Iterations, HashAlgorithmName.SHA1, KeySizeBytes);
     }
 
     public static string? DecryptData(string password, string passwordSalt, string iv, string encryptedData)

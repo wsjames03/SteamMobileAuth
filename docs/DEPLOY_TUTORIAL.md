@@ -9,7 +9,7 @@
 > | `myserver` | 本机 `~/.ssh/config` 里给服务器起的 SSH 别名 |
 > | `d:\Apps\SteamMobileAuth` | 本机项目目录（示例） |
 
-本教程假设：Windows 本机开发构建，云服务器为 Debian 11 x64（Vultr、阿里云等任意 VPS 均可，Ubuntu 同理），使用 systemd 托管应用，Caddy 反向代理并自动签发 Let's Encrypt 证书，DuckDNS 提供免费域名。
+本教程假设：Windows 本机开发构建，云服务器为 Debian 13 x64（Vultr、阿里云等任意 VPS 均可，Ubuntu 同理），使用 systemd 托管应用，Caddy 反向代理并自动签发 Let's Encrypt 证书，DuckDNS 提供免费域名。
 
 ---
 
@@ -24,7 +24,7 @@
 
 ```
 SteamMobileAuth/
-├─ SteamAuth.Core/              共享类库 (net8.0)
+├─ SteamAuth.Core/              共享类库 (net10.0)
 │  ├─ SteamTotp.cs              Steam 5 位码算法（HMAC-SHA1 + 动态截断 + base26 字母表 23456789BCDFGHJKMNPQRTVWXY）
 │  ├─ MaFile.cs                 maFile 解析（含 Session）、manifest.json 解析、加密判断
 │  ├─ FileEncryptor.cs          SDA 的 maFile 加解密（PBKDF2-SHA1 5万轮 + AES-256-CBC/PKCS7）
@@ -32,13 +32,13 @@ SteamMobileAuth/
 │  ├─ SteamConfirmationClient.cs 拉确认列表 / 接受拒绝 / RefreshToken 自动换 AccessToken
 │  ├─ Relay.cs                  调用同源 /api/relay 的客户端
 │  └─ SteamTime.cs              Steam 服务器校时（先 relay 再直连，各 4 秒超时）
-├─ SteamMobileAuth.Web/         Blazor WASM PWA (net8.0)
+├─ SteamMobileAuth.Web/         Blazor WASM PWA (net10.0)
 │  ├─ Pages/Home.razor          单页全部 UI
 │  └─ wwwroot/
 │     ├─ js/vault.js            WebCrypto：保险库 PBKDF2-SHA256(21万)+AES-256-GCM；decryptMaFile；copyText
 │     ├─ css/app.css            自写样式
 │     └─ index.html / manifest.webmanifest / service-worker*
-├─ SteamMobileAuth.Server/      ASP.NET Core Minimal API (net8.0)
+├─ SteamMobileAuth.Server/      ASP.NET Core Minimal API (net10.0)
 │  ├─ Program.cs                静态托管 PWA + POST /api/relay（白名单转发）+ GET /api/health
 │  └─ wwwroot/                  由 Web 的 publish 输出拷入（发布时随服务端一起发布）
 ├─ tutorial/                    单文件 HTML 教程（可直接分享）
@@ -78,7 +78,7 @@ $env:URLS="http://127.0.0.1:5203"
 - 服务器端直连 Steam 不通时，启动前设环境变量 `PROXY_URL=http://主机:端口` 走 HTTP 代理；代理只在服务端配置，页面不再提供代理输入框（客户端自行挂 VPN 即可）
 - 开发调试：`dotnet run --project SteamMobileAuth.Web`（只有前端，`/api/relay` 不可用）
 
-## 4. 云服务器部署（Debian 11 示例）
+## 4. 云服务器部署（Debian 13 示例）
 
 ### 4.1 基础安全：SSH 密钥登录
 
@@ -124,17 +124,17 @@ ufw allow 443/tcp
 ufw enable
 ```
 
-### 4.2 安装 ASP.NET Core Runtime 8
+### 4.2 安装 ASP.NET Core Runtime 10
 
 应用为框架依赖发布时需要它（服务器已有 `dotnet` 可跳过）：
 
 ```bash
-wget https://packages.microsoft.com/config/debian/11/packages-microsoft-prod.deb -O /tmp/msprod.deb
+wget https://packages.microsoft.com/config/debian/13/packages-microsoft-prod.deb -O /tmp/msprod.deb
 dpkg -i /tmp/msprod.deb
 apt-get update
-apt-get install -y aspnetcore-runtime-8.0
+apt-get install -y aspnetcore-runtime-10.0
 dotnet --list-runtimes
-# 应看到 Microsoft.AspNetCore.App 8.0.x 与 Microsoft.NETCore.App 8.0.x
+# 应看到 Microsoft.AspNetCore.App 10.0.x 与 Microsoft.NETCore.App 10.0.x
 ```
 
 ### 4.3 上传应用并配置 systemd
